@@ -4,8 +4,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownCircle, ArrowRight, ArrowUpCircle, PiggyBank, Plus } from 'lucide-react'
 import { getSupabaseClient } from '@/lib/supabase'
 import { useFinance } from '@/lib/finance/store'
-import { mapCategoryNames, mapLancamento } from '@/lib/finance/api'
-import type { Transaction } from '@/lib/finance/types'
 import { expensesByCategory, lastMonthsComparison } from '@/lib/finance/selectors'
 import { longMonth } from '@/lib/finance/format'
 import { Button } from '@/components/ui/button'
@@ -14,14 +12,13 @@ import { StatCard, TransactionRow } from '../shared'
 import { CategoryDonut, IncomeExpenseBars } from '../charts'
 
 interface DashboardData {
-  transactions: Transaction[]
   openingBalance: number
   accountCount: number
 }
 
 export function DashboardView() {
-  const { user, setView, today } = useFinance()
-  const [data, setData] = useState<DashboardData>({ transactions: [], openingBalance: 0, accountCount: 0 })
+  const { user, setView, today, transactions, transactionsLoading, transactionsError } = useFinance()
+  const [data, setData] = useState<DashboardData>({ openingBalance: 0, accountCount: 0 })
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const supabase = useMemo(() => getSupabaseClient(), [])
@@ -39,25 +36,13 @@ export function DashboardView() {
         const userId = sessionData.session?.user.id
         if (!userId) throw new Error('Não há uma sessão autenticada.')
 
-        const [launchResult, accountResult, categoryResult] = await Promise.all([
-          supabase.from('lancamento').select('*').eq('user_id', userId).order('date', { ascending: false }),
-          supabase.from('conta_bancaria').select('saldo_inicial').eq('user_id', userId),
-          supabase
-            .from('categoria')
-            .select('id, name')
-            .order('is_system', { ascending: false })
-            .order('name', { ascending: true }),
-        ])
+        const { data: accounts, error: accountError } = await supabase
+          .from('conta_bancaria')
+          .select('saldo_inicial')
+          .eq('user_id', userId)
+        if (accountError) throw accountError
 
-        if (launchResult.error) throw launchResult.error
-        if (accountResult.error) throw accountResult.error
-        if (categoryResult.error) throw categoryResult.error
-
-        const categoryNames = mapCategoryNames(categoryResult.data ?? [])
-        const transactions = (launchResult.data ?? []).map((row) =>
-          mapLancamento(row as Record<string, unknown>, categoryNames),
-        )
-        const openingBalance = (accountResult.data ?? []).reduce((total, account) => {
+        const openingBalance = (accounts ?? []).reduce((total, account) => {
           const balance = Number(account.saldo_inicial ?? 0)
           if (!Number.isFinite(balance)) {
             throw new Error('A tabela conta_bancaria contém um saldo inicial inválido.')
@@ -66,7 +51,7 @@ export function DashboardView() {
         }, 0)
 
         if (active) {
-          setData({ transactions, openingBalance, accountCount: accountResult.data?.length ?? 0 })
+          setData({ openingBalance, accountCount: accounts?.length ?? 0 })
         }
       } catch (error) {
         console.error('Falha ao carregar os dados do Dashboard:', error)
@@ -84,7 +69,7 @@ export function DashboardView() {
 
   const { income, expense } = useMemo(
     () =>
-      data.transactions.reduce(
+      transactions.reduce(
         (totals, transaction) => {
           if (transaction.type === 'receita') totals.income += transaction.amount
           else totals.expense += transaction.amount
@@ -92,13 +77,14 @@ export function DashboardView() {
         },
         { income: 0, expense: 0 },
       ),
-    [data.transactions],
+    [transactions],
   )
   const balance = data.openingBalance + income - expense
-  const categories = useMemo(() => expensesByCategory(data.transactions, today), [data.transactions, today])
-  const comparison = useMemo(() => lastMonthsComparison(data.transactions, today), [data.transactions, today])
-  const recent = data.transactions.slice(0, 6)
+  const categories = useMemo(() => expensesByCategory(transactions, today), [transactions, today])
+  const comparison = useMemo(() => lastMonthsComparison(transactions, today), [transactions, today])
+  const recent = transactions.slice(0, 6)
   const firstName = user?.name.split(' ')[0] ?? ''
+  const dashboardError = loadError || transactionsError
 
   return (
     <div className="flex flex-col gap-8">
@@ -114,16 +100,16 @@ export function DashboardView() {
         }
       />
 
-      {loading ? (
+      {loading || transactionsLoading ? (
         <Panel>
           <p role="status" className="p-8 text-center text-sm text-muted-foreground">
             Carregando seus dados financeiros…
           </p>
         </Panel>
-      ) : loadError ? (
+      ) : dashboardError ? (
         <Panel>
           <p role="alert" className="p-8 text-center text-sm text-destructive">
-            {loadError}
+            {dashboardError}
           </p>
         </Panel>
       ) : (
