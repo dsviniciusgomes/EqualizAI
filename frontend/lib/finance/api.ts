@@ -4,23 +4,25 @@ import { getSupabaseClient } from '@/lib/supabase'
 
 export function mapCategoryNames(
   rows: { id: unknown; name: unknown }[],
-): ReadonlyMap<string, string> {
-  const categoryNames = new Map<string, string>()
+): ReadonlyMap<number, string> {
+  const categoryNames = new Map<number, string>()
   for (const row of rows) {
+    const id = Number(row.id)
     const validId =
-      (typeof row.id === 'number' && Number.isSafeInteger(row.id)) ||
-      (typeof row.id === 'string' && /^\d+$/.test(row.id))
+      Number.isSafeInteger(id) &&
+      ((typeof row.id === 'number' && Number.isSafeInteger(row.id)) ||
+        (typeof row.id === 'string' && /^\d+$/.test(row.id)))
     if (!validId || typeof row.name !== 'string') {
       throw new Error('A tabela categoria contém um registro com dados inválidos.')
     }
-    categoryNames.set(String(row.id), row.name)
+    categoryNames.set(id, row.name)
   }
   return categoryNames
 }
 
 export function mapLancamento(
   row: Record<string, unknown>,
-  categoryNames?: ReadonlyMap<string, string>,
+  categoryNames?: ReadonlyMap<number, string>,
 ): Transaction {
   const amount = Number(row.amount)
   const type = row.tipo
@@ -43,14 +45,16 @@ export function mapLancamento(
       ? categoryRelation.name
       : undefined
   const categoryId = row.categoria_id
-  const categoryNameFromId =
-    (typeof categoryId === 'number' || typeof categoryId === 'string')
-      ? categoryNames?.get(String(categoryId))
-      : undefined
+  const normalizedCategoryId = Number(categoryId)
+  const validCategoryId =
+    Number.isSafeInteger(normalizedCategoryId) &&
+    ((typeof categoryId === 'number' && Number.isSafeInteger(categoryId)) ||
+      (typeof categoryId === 'string' && /^\d+$/.test(categoryId)))
+  const categoryNameFromId = validCategoryId ? categoryNames?.get(normalizedCategoryId) : undefined
   const category =
-    typeof row.category === 'string'
-      ? row.category
-      : relatedCategoryName ?? categoryNameFromId
+    relatedCategoryName ??
+    categoryNameFromId ??
+    (typeof row.category === 'string' ? row.category : undefined)
   const payment = row.payment ?? row.forma_pagamento
   const paymentMethod = PAYMENT_METHODS.find((method) => method === payment) ?? 'Pix'
 
@@ -60,10 +64,7 @@ export function mapLancamento(
     amount: Math.abs(amount),
     date: row.date,
     category: category ?? 'Outros',
-    categoriaId:
-      typeof row.categoria_id === 'number' && Number.isSafeInteger(row.categoria_id)
-        ? row.categoria_id
-        : undefined,
+    categoriaId: validCategoryId ? normalizedCategoryId : undefined,
     type,
     payment: paymentMethod,
     source: row.source === 'ia' ? 'ia' : 'manual',
