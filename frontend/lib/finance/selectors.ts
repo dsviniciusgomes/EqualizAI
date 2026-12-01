@@ -12,10 +12,10 @@ export function monthTotals(transactions: Transaction[], ref: Date) {
   return { income, expense, net: income - expense }
 }
 
-export function expensesByCategory(transactions: Transaction[], ref: Date) {
+export function expensesByCategory(transactions: Transaction[], startDate: string, endDate: string) {
   const map = new Map<string, number>()
   for (const t of transactions) {
-    if (t.type !== 'despesa' || !isSameMonth(t.date, ref)) continue
+    if (t.type !== 'despesa' || t.date < startDate || t.date > endDate) continue
     map.set(t.category, (map.get(t.category) ?? 0) + t.amount)
   }
   return [...map.entries()]

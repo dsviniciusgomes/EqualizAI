@@ -5,15 +5,30 @@ import { ArrowDownCircle, ArrowRight, ArrowUpCircle, PiggyBank, Plus } from 'luc
 import { getSupabaseClient } from '@/lib/supabase'
 import { useFinance } from '@/lib/finance/store'
 import { expensesByCategory, lastMonthsComparison } from '@/lib/finance/selectors'
-import { longMonth } from '@/lib/finance/format'
+import { longMonth, monthKey, parseISODate, toISODate } from '@/lib/finance/format'
 import { Button } from '@/components/ui/button'
-import { PageHeader, Panel, PanelHeader } from '../primitives'
+import { Field, PageHeader, Panel, PanelHeader, Segmented, TextInput } from '../primitives'
 import { StatCard, TransactionRow } from '../shared'
 import { CategoryDonut, IncomeExpenseBars } from '../charts'
+
+type PeriodMode = 'month' | 'range'
 
 interface DashboardData {
   openingBalance: number
   accountCount: number
+}
+
+function getMonthRange(month: string) {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month)
+  if (!match) return null
+
+  const year = Number(match[1])
+  const monthNumber = Number(match[2])
+  const lastDay = new Date(year, monthNumber, 0).getDate()
+  return {
+    start: `${month}-01`,
+    end: `${month}-${String(lastDay).padStart(2, '0')}`,
+  }
 }
 
 export function DashboardView() {
@@ -21,6 +36,10 @@ export function DashboardView() {
   const [data, setData] = useState<DashboardData>({ openingBalance: 0, accountCount: 0 })
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [periodMode, setPeriodMode] = useState<PeriodMode>('month')
+  const [selectedMonth, setSelectedMonth] = useState(() => monthKey(today))
+  const [startDate, setStartDate] = useState(() => `${monthKey(today)}-01`)
+  const [endDate, setEndDate] = useState(() => toISODate(today))
   const supabase = useMemo(() => getSupabaseClient(), [])
 
   useEffect(() => {
@@ -67,9 +86,33 @@ export function DashboardView() {
     }
   }, [supabase])
 
+  const selectedRange = useMemo(() => {
+    if (periodMode === 'month') {
+      const monthRange = getMonthRange(selectedMonth)
+      return monthRange
+        ? { ...monthRange, error: '' }
+        : { start: '', end: '', error: 'Selecione um mês válido.' }
+    }
+    if (!startDate || !endDate) {
+      return { start: '', end: '', error: 'Selecione a data inicial e a data final.' }
+    }
+    if (startDate > endDate) {
+      return { start: '', end: '', error: 'A data inicial deve ser anterior ou igual à data final.' }
+    }
+    return { start: startDate, end: endDate, error: '' }
+  }, [periodMode, selectedMonth, startDate, endDate])
+
+  const filteredTransactions = useMemo(() => {
+    if (selectedRange.error) return []
+    return transactions.filter(
+      (transaction) =>
+        transaction.date >= selectedRange.start && transaction.date <= selectedRange.end,
+    )
+  }, [transactions, selectedRange])
+
   const { income, expense } = useMemo(
     () =>
-      transactions.reduce(
+      filteredTransactions.reduce(
         (totals, transaction) => {
           if (transaction.type === 'receita') totals.income += transaction.amount
           else totals.expense += transaction.amount
@@ -77,21 +120,30 @@ export function DashboardView() {
         },
         { income: 0, expense: 0 },
       ),
-    [transactions],
+    [filteredTransactions],
   )
   const balance = data.openingBalance + income - expense
-  const categories = useMemo(() => expensesByCategory(transactions, today), [transactions, today])
-  const comparison = useMemo(() => lastMonthsComparison(transactions, today), [transactions, today])
-  const recent = transactions.slice(0, 6)
+  const categories = useMemo(
+    () => expensesByCategory(transactions, selectedRange.start, selectedRange.end),
+    [transactions, selectedRange],
+  )
+  const referenceMonth =
+    periodMode === 'month' ? selectedMonth : (endDate || startDate).slice(0, 7)
+  const referenceDate = getMonthRange(referenceMonth) ? parseISODate(`${referenceMonth}-01`) : today
+  const comparison = useMemo(
+    () => lastMonthsComparison(transactions, referenceDate),
+    [transactions, referenceDate],
+  )
+  const recent = filteredTransactions.slice(0, 6)
   const firstName = user?.name.split(' ')[0] ?? ''
-  const dashboardError = loadError || transactionsError
+  const dashboardError = loadError || transactionsError || selectedRange.error
 
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
-        eyebrow={longMonth(today)}
+        eyebrow={longMonth(referenceDate)}
         title={`Olá, ${firstName}`}
-        description="Aqui está a visão equilibrada das suas finanças no mês atual."
+        description="Aqui está a visão equilibrada das suas finanças no período selecionado."
         action={
           <Button onClick={() => setView('lancamentos')} className="h-10 rounded-xl px-4">
             <Plus className="size-4" aria-hidden="true" />
@@ -99,6 +151,55 @@ export function DashboardView() {
           </Button>
         }
       />
+
+      <Panel className="p-4 sm:p-5">
+        <div className="grid gap-4 md:grid-cols-[auto_1fr] md:items-end">
+          <Segmented
+            size="sm"
+            label="Modo do período"
+            value={periodMode}
+            onChange={setPeriodMode}
+            options={[
+              { value: 'month', label: 'Por mês' },
+              { value: 'range', label: 'Entre datas' },
+            ]}
+          />
+          {periodMode === 'month' ? (
+            <Field label="Mês de referência" htmlFor="dashboard-month" className="md:max-w-xs">
+              <TextInput
+                id="dashboard-month"
+                type="month"
+                value={selectedMonth}
+                onChange={(event) => setSelectedMonth(event.target.value)}
+              />
+            </Field>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Data inicial" htmlFor="dashboard-start-date">
+                <TextInput
+                  id="dashboard-start-date"
+                  type="date"
+                  value={startDate}
+                  onChange={(event) => setStartDate(event.target.value)}
+                />
+              </Field>
+              <Field label="Data final" htmlFor="dashboard-end-date">
+                <TextInput
+                  id="dashboard-end-date"
+                  type="date"
+                  value={endDate}
+                  onChange={(event) => setEndDate(event.target.value)}
+                />
+              </Field>
+            </div>
+          )}
+        </div>
+        {selectedRange.error && (
+          <p role="alert" className="mt-3 text-sm text-destructive">
+            {selectedRange.error}
+          </p>
+        )}
+      </Panel>
 
       {loading || transactionsLoading ? (
         <Panel>
@@ -118,7 +219,7 @@ export function DashboardView() {
             <Panel>
               <div className="flex flex-col gap-2 p-5 text-sm text-muted-foreground">
                 {!data.accountCount && <p>Você ainda não cadastrou uma conta bancária.</p>}
-                {!recent.length && <p>Você ainda não possui lançamentos. Seus lançamentos aparecerão aqui.</p>}
+                {!recent.length && <p>Nenhum lançamento encontrado no período selecionado.</p>}
               </div>
             </Panel>
           )}
@@ -131,7 +232,7 @@ export function DashboardView() {
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.1fr_1fr]">
             <Panel>
-              <PanelHeader title="Gastos por categoria" description="Distribuição das despesas deste mês" />
+              <PanelHeader title="Gastos por categoria" description="Distribuição das despesas no período selecionado" />
               <div className="p-6">
                 <CategoryDonut data={categories} />
               </div>
@@ -162,7 +263,7 @@ export function DashboardView() {
           <Panel>
             <PanelHeader
               title="Lançamentos recentes"
-              description="Movimentações mais recentes"
+              description="Movimentações dentro do período selecionado"
               action={
                 <button
                   type="button"

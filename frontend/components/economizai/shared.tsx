@@ -25,19 +25,6 @@ import { formatBRL, formatDay } from '@/lib/finance/format'
 import type { Transaction } from '@/lib/finance/types'
 import { Badge, Panel } from './primitives'
 
-export const CATEGORY_COLORS: Record<string, string> = {
-  Moradia: 'oklch(0.596 0.145 163.2)',
-  Mercado: 'oklch(0.72 0.14 166)',
-  Alimentação: 'oklch(0.83 0.1 168)',
-  Transporte: 'oklch(0.45 0.02 250)',
-  Saúde: 'oklch(0.62 0.02 250)',
-  Lazer: 'oklch(0.78 0.012 250)',
-  Educação: 'oklch(0.82 0.12 80)',
-  Assinaturas: 'oklch(0.88 0.06 80)',
-  Compras: 'oklch(0.7 0.09 200)',
-  Outros: 'oklch(0.88 0.006 250)',
-}
-
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   Moradia: Home,
   Mercado: ShoppingCart,

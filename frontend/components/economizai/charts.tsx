@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   Area,
   AreaChart,
@@ -17,18 +17,42 @@ import {
 } from 'recharts'
 import { cn } from '@/lib/utils'
 import { formatBRL, formatCompactBRL } from '@/lib/finance/format'
-import { CATEGORY_COLORS, ChartTooltip } from './shared'
+import { ChartTooltip } from './shared'
 
 const AXIS = { fontSize: 12, fill: 'oklch(0.54 0.014 250)' }
 const GRID = 'oklch(0.94 0.004 250)'
+const CATEGORY_PALETTE = [
+  '#10B981',
+  '#3B82F6',
+  '#F59E0B',
+  '#8B5CF6',
+  '#EC4899',
+  '#06B6D4',
+  '#F97316',
+  '#6366F1',
+  '#84CC16',
+  '#14B8A6',
+  '#F43F5E',
+]
+const OTHER_CATEGORY_COLOR = '#9CA3AF'
 
 export function CategoryDonut({ data }: { data: { name: string; value: number }[] }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const total = data.reduce((s, d) => s + d.value, 0)
   const active = activeIndex !== null ? data[activeIndex] : null
+  const categoryColors = useMemo(() => {
+    const names = [...new Set(data.map((entry) => entry.name))]
+      .filter((name) => name !== 'Outros')
+      .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    const colors = new Map<string, string>([['Outros', OTHER_CATEGORY_COLOR]])
+    names.forEach((name, index) => {
+      colors.set(name, CATEGORY_PALETTE[index % CATEGORY_PALETTE.length])
+    })
+    return colors
+  }, [data])
 
   if (!data.length) {
-    return <p className="py-16 text-center text-sm text-muted-foreground">Nenhum gasto registrado neste mês.</p>
+    return <p className="py-16 text-center text-sm text-muted-foreground">Nenhum gasto registrado neste período.</p>
   }
 
   return (
@@ -52,7 +76,7 @@ export function CategoryDonut({ data }: { data: { name: string; value: number }[
               {data.map((entry, i) => (
                 <Cell
                   key={entry.name}
-                  fill={CATEGORY_COLORS[entry.name] ?? CATEGORY_COLORS.Outros}
+                  fill={categoryColors.get(entry.name) ?? CATEGORY_PALETTE[0]}
                   opacity={activeIndex === null || activeIndex === i ? 1 : 0.35}
                   style={{ transition: 'opacity 200ms ease', outline: 'none' }}
                 />
@@ -90,7 +114,7 @@ export function CategoryDonut({ data }: { data: { name: string; value: number }[
               <span className="flex items-center gap-2.5 text-foreground/80">
                 <span
                   className="size-2.5 rounded-full"
-                  style={{ background: CATEGORY_COLORS[d.name] ?? CATEGORY_COLORS.Outros }}
+                  style={{ background: categoryColors.get(d.name) ?? CATEGORY_PALETTE[0] }}
                   aria-hidden="true"
                 />
                 {d.name}
