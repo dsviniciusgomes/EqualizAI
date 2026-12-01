@@ -2,7 +2,26 @@ import { PAYMENT_METHODS, type Transaction } from './types'
 import { getApiUrl } from '@/lib/api'
 import { getSupabaseClient } from '@/lib/supabase'
 
-export function mapLancamento(row: Record<string, unknown>): Transaction {
+export function mapCategoryNames(
+  rows: { id: unknown; name: unknown }[],
+): ReadonlyMap<string, string> {
+  const categoryNames = new Map<string, string>()
+  for (const row of rows) {
+    const validId =
+      (typeof row.id === 'number' && Number.isSafeInteger(row.id)) ||
+      (typeof row.id === 'string' && /^\d+$/.test(row.id))
+    if (!validId || typeof row.name !== 'string') {
+      throw new Error('A tabela categoria contém um registro com dados inválidos.')
+    }
+    categoryNames.set(String(row.id), row.name)
+  }
+  return categoryNames
+}
+
+export function mapLancamento(
+  row: Record<string, unknown>,
+  categoryNames?: ReadonlyMap<string, string>,
+): Transaction {
   const amount = Number(row.amount)
   const type = row.tipo
 
@@ -15,7 +34,23 @@ export function mapLancamento(row: Record<string, unknown>): Transaction {
     throw new Error('A tabela lancamento contém um registro com dados inválidos.')
   }
 
-  const category = row.category ?? row.categoria
+  const categoryRelation = Array.isArray(row.categoria) ? row.categoria[0] : row.categoria
+  const relatedCategoryName =
+    typeof categoryRelation === 'object' &&
+    categoryRelation !== null &&
+    'name' in categoryRelation &&
+    typeof categoryRelation.name === 'string'
+      ? categoryRelation.name
+      : undefined
+  const categoryId = row.categoria_id
+  const categoryNameFromId =
+    (typeof categoryId === 'number' || typeof categoryId === 'string')
+      ? categoryNames?.get(String(categoryId))
+      : undefined
+  const category =
+    typeof row.category === 'string'
+      ? row.category
+      : relatedCategoryName ?? categoryNameFromId
   const payment = row.payment ?? row.forma_pagamento
   const paymentMethod = PAYMENT_METHODS.find((method) => method === payment) ?? 'Pix'
 
@@ -24,7 +59,7 @@ export function mapLancamento(row: Record<string, unknown>): Transaction {
     description: typeof row.description === 'string' ? row.description : 'Lançamento',
     amount: Math.abs(amount),
     date: row.date,
-    category: typeof category === 'string' ? category : 'Outros',
+    category: category ?? 'Outros',
     categoriaId:
       typeof row.categoria_id === 'number' && Number.isSafeInteger(row.categoria_id)
         ? row.categoria_id

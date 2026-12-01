@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownCircle, ArrowRight, ArrowUpCircle, PiggyBank, Plus } from 'lucide-react'
 import { getSupabaseClient } from '@/lib/supabase'
 import { useFinance } from '@/lib/finance/store'
-import { mapLancamento } from '@/lib/finance/api'
+import { mapCategoryNames, mapLancamento } from '@/lib/finance/api'
 import type { Transaction } from '@/lib/finance/types'
 import { expensesByCategory, lastMonthsComparison } from '@/lib/finance/selectors'
 import { longMonth } from '@/lib/finance/format'
@@ -39,16 +39,23 @@ export function DashboardView() {
         const userId = sessionData.session?.user.id
         if (!userId) throw new Error('Não há uma sessão autenticada.')
 
-        const [launchResult, accountResult] = await Promise.all([
+        const [launchResult, accountResult, categoryResult] = await Promise.all([
           supabase.from('lancamento').select('*').eq('user_id', userId).order('date', { ascending: false }),
           supabase.from('conta_bancaria').select('saldo_inicial').eq('user_id', userId),
+          supabase
+            .from('categoria')
+            .select('id, name')
+            .order('is_system', { ascending: false })
+            .order('name', { ascending: true }),
         ])
 
         if (launchResult.error) throw launchResult.error
         if (accountResult.error) throw accountResult.error
+        if (categoryResult.error) throw categoryResult.error
 
+        const categoryNames = mapCategoryNames(categoryResult.data ?? [])
         const transactions = (launchResult.data ?? []).map((row) =>
-          mapLancamento(row as Record<string, unknown>),
+          mapLancamento(row as Record<string, unknown>, categoryNames),
         )
         const openingBalance = (accountResult.data ?? []).reduce((total, account) => {
           const balance = Number(account.saldo_inicial ?? 0)

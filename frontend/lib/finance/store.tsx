@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Session } from '@supabase/supabase-js'
 import { getSupabaseClient } from '@/lib/supabase'
 import { buildSeed } from './seed'
-import { createLancamento, mapLancamento } from './api'
+import { createLancamento, mapCategoryNames, mapLancamento } from './api'
 import type { CreditCard, FutureEntry, InstallmentPurchase, NewTransaction, Transaction, UserProfile } from './types'
 
 export type ViewId = 'dashboard' | 'lancamentos' | 'categorias' | 'perfil'
@@ -115,15 +115,24 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
                 let loadedTransactions: Transaction[] = []
                 let loadError = ''
                 try {
-                  const { data: rows, error: transactionsQueryError } = await supabase
-                    .from('lancamento')
-                    .select('*')
-                    .eq('user_id', session.user.id)
-                    .order('date', { ascending: false })
+                  const [transactionsResult, categoriesResult] = await Promise.all([
+                    supabase
+                      .from('lancamento')
+                      .select('*')
+                      .eq('user_id', session.user.id)
+                      .order('date', { ascending: false }),
+                    supabase
+                      .from('categoria')
+                      .select('id, name')
+                      .order('is_system', { ascending: false })
+                      .order('name', { ascending: true }),
+                  ])
 
-                  if (transactionsQueryError) throw transactionsQueryError
-                  loadedTransactions = (rows ?? []).map((row) =>
-                    mapLancamento(row as Record<string, unknown>),
+                  if (transactionsResult.error) throw transactionsResult.error
+                  if (categoriesResult.error) throw categoriesResult.error
+                  const categoryNames = mapCategoryNames(categoriesResult.data ?? [])
+                  loadedTransactions = (transactionsResult.data ?? []).map((row) =>
+                    mapLancamento(row as Record<string, unknown>, categoryNames),
                   )
                 } catch (error) {
                   console.error('Falha ao carregar os lançamentos:', error)
