@@ -1,17 +1,19 @@
 'use client'
 
-import { LayoutGrid, LogOut, PlusCircle, UserRound } from 'lucide-react'
+import { LayoutGrid, LogOut, PlusCircle, Tags, UserRound } from 'lucide-react'
 import { useFinance, type ViewId } from '@/lib/finance/store'
 import { longMonth } from '@/lib/finance/format'
 import { cn } from '@/lib/utils'
 import { Logo } from './logo'
 import { DashboardView } from './views/dashboard-view'
 import { TransactionsView } from './views/transactions-view'
+import { CategoriesView } from './views/categories-view'
 import { ProfileView } from './views/profile-view'
 
 const NAV: { id: ViewId; label: string; icon: typeof LayoutGrid }[] = [
   { id: 'dashboard', label: 'Visão geral', icon: LayoutGrid },
   { id: 'lancamentos', label: 'Lançamentos', icon: PlusCircle },
+  { id: 'categorias', label: 'Categorias', icon: Tags },
   { id: 'perfil', label: 'Perfil', icon: UserRound },
 ]
 
@@ -111,6 +113,7 @@ export function AppShell() {
         <div key={view} className="animate-in fade-in slide-in-from-bottom-1 duration-300">
           {view === 'dashboard' && <DashboardView />}
           {view === 'lancamentos' && <TransactionsView />}
+          {view === 'categorias' && <CategoriesView />}
           {view === 'perfil' && <ProfileView />}
         </div>
       </main>

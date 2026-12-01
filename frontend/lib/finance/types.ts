@@ -1,5 +1,14 @@
 export type TxType = 'receita' | 'despesa'
 
+export type CategoryType = 'income' | 'expense'
+
+export interface Category {
+  id: number
+  name: string
+  type: CategoryType
+  is_system: boolean
+}
+
 export const PAYMENT_METHODS = [
   'Pix',
   'Cartão de crédito',

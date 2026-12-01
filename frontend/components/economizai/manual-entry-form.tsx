@@ -6,18 +6,13 @@ import { useFinance } from '@/lib/finance/store'
 import { toISODate } from '@/lib/finance/format'
 import {
   PAYMENT_METHODS,
+  type Category,
   type PaymentMethod,
   type TxType,
 } from '@/lib/finance/types'
 import { Button } from '@/components/ui/button'
 import { Field, Panel, PanelHeader, Segmented, SelectInput, TextInput } from './primitives'
 import { getSupabaseClient } from '@/lib/supabase'
-
-interface Category {
-  id: number
-  name: string
-  type: 'income' | 'expense'
-}
 
 function categoryTypeForTransaction(type: TxType): Category['type'] {
   return type === 'receita' ? 'income' : 'expense'
@@ -50,8 +45,10 @@ export function ManualEntryForm() {
 
         const { data, error: categoriesQueryError } = await supabase
           .from('categoria')
-          .select('id, name, type')
+          .select('id, name, type, is_system')
           .eq('user_id', userData.user.id)
+          .order('is_system', { ascending: false })
+          .order('name', { ascending: true })
         if (categoriesQueryError) throw categoriesQueryError
 
         const loadedCategories = (data ?? []).map((row) => {
@@ -59,11 +56,12 @@ export function ManualEntryForm() {
           if (
             !Number.isSafeInteger(id) ||
             typeof row.name !== 'string' ||
-            (row.type !== 'income' && row.type !== 'expense')
+            (row.type !== 'income' && row.type !== 'expense') ||
+            typeof row.is_system !== 'boolean'
           ) {
             throw new Error('Uma categoria cadastrada contém dados inválidos.')
           }
-          return { id, name: row.name, type: row.type }
+          return { id, name: row.name, type: row.type, is_system: row.is_system }
         })
 
         if (active) setCategories(loadedCategories)

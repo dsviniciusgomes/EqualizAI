@@ -7,7 +7,7 @@ import { buildSeed } from './seed'
 import { createLancamento, mapLancamento } from './api'
 import type { CreditCard, FutureEntry, InstallmentPurchase, NewTransaction, Transaction, UserProfile } from './types'
 
-export type ViewId = 'dashboard' | 'lancamentos' | 'perfil'
+export type ViewId = 'dashboard' | 'lancamentos' | 'categorias' | 'perfil'
 
 interface FinanceState {
   today: Date

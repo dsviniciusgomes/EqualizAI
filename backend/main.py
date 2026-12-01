@@ -96,8 +96,10 @@ def get_user_categories(user_id: str, access_token: str):
         response = (
             get_user_supabase_client(access_token)
             .table("categoria")
-            .select("id, name, type")
+            .select("id, name, type, is_system")
             .eq("user_id", user_id)
+            .order("is_system", desc=True)
+            .order("name")
             .execute()
         )
         return response.data
