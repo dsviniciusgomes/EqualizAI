@@ -46,7 +46,6 @@ export function ManualEntryForm() {
         const { data, error: categoriesQueryError } = await supabase
           .from('categoria')
           .select('id, name, type, is_system')
-          .eq('user_id', userData.user.id)
           .order('is_system', { ascending: false })
           .order('name', { ascending: true })
         if (categoriesQueryError) throw categoriesQueryError

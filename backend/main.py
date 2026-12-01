@@ -91,13 +91,12 @@ def get_user_supabase_client(access_token: str):
     user_supabase.postgrest.auth(access_token)
     return user_supabase
 
-def get_user_categories(user_id: str, access_token: str):
+def get_user_categories(access_token: str):
     try:
         response = (
             get_user_supabase_client(access_token)
             .table("categoria")
             .select("id, name, type, is_system")
-            .eq("user_id", user_id)
             .order("is_system", desc=True)
             .order("name")
             .execute()
@@ -157,7 +156,7 @@ def create_lancamento(
     authenticated: tuple = Depends(get_approved_authenticated_user),
 ):
     user, access_token = authenticated
-    categories = get_user_categories(user.id, access_token)
+    categories = get_user_categories(access_token)
     expected_category_type = category_type_for_transaction(lancamento.tipo)
     matching_categories = [
         category
@@ -214,7 +213,7 @@ def processar_transacao_com_ia(
 ):
     try:
         user, access_token = authenticated
-        categories = get_user_categories(user.id, access_token)
+        categories = get_user_categories(access_token)
         categories_context = [
             {"id": category["id"], "name": category["name"], "type": category["type"]}
             for category in categories
