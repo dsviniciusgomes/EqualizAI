@@ -38,7 +38,16 @@ Configure estas variáveis no ambiente de execução do Next.js:
 * `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 * `NEXT_PUBLIC_API_URL` (URL base do FastAPI; em produção, configure a URL pública do backend)
 
+<<<<<<< Updated upstream
 O frontend usa as variáveis do Supabase para autenticar o usuário e envia as chamadas protegidas à API configurada, incluindo `/lancamentos` e `/ia/processar-transacao`, com o token da sessão no cabeçalho `Authorization: Bearer`.
+=======
+<<<<<<< HEAD
+O frontend usa essas variáveis para autenticar com o Supabase. Os lançamentos são enviados para `https://equalizai.onrender.com/lancamentos` com o token da sessão no cabeçalho `Authorization: Bearer`.
+O endpoint `/ia/processar-transacao` retorna somente a interpretação para revisão; o lançamento é persistido em `/lancamentos` após a confirmação dos dados editados.
+=======
+O frontend usa as variáveis do Supabase para autenticar o usuário e envia as chamadas protegidas à API configurada, incluindo `/lancamentos` e `/ia/processar-transacao`, com o token da sessão no cabeçalho `Authorization: Bearer`.
+>>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
+>>>>>>> Stashed changes
 
 Após login ou restauração da sessão, o frontend verifica `usuario_perfil.status`; somente contas com status `aprovado` acessam o painel.
 

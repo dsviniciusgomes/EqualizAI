@@ -1,6 +1,17 @@
+<<<<<<< Updated upstream
 import { PAYMENT_METHODS, type Transaction } from './types'
 import { getApiUrl } from '@/lib/api'
 import { getSupabaseClient } from '@/lib/supabase'
+=======
+<<<<<<< HEAD
+import type { Transaction } from './types'
+import type { FinanceCategory } from './entry-options'
+=======
+import { PAYMENT_METHODS, type Transaction } from './types'
+import { getApiUrl } from '@/lib/api'
+import { getSupabaseClient } from '@/lib/supabase'
+>>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
+>>>>>>> Stashed changes
 
 export function mapCategoryNames(
   rows: { id: unknown; name: unknown }[],
@@ -19,7 +30,62 @@ export function mapCategoryNames(
   }
   return categoryNames
 }
+<<<<<<< Updated upstream
 
+=======
+
+<<<<<<< HEAD
+export interface AiExtraction {
+  description: string
+  amount: number
+  date: string
+  tipo: 'receita' | 'despesa'
+  categoria: string
+  categoria_id: number | null
+  forma_pagamento: string
+}
+
+export async function processTransacao(
+  text: string,
+  userId: string,
+  accessToken: string,
+  categories: FinanceCategory[],
+) {
+  const response = await fetch(`${API_URL}/ia/processar-transacao`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      texto: text,
+      user_id: userId,
+      categorias: categories.map((category) => ({
+        id: category.id,
+        nome: category.name,
+        tipo: category.type === 'receita' ? 'income' : 'expense',
+      })),
+    }),
+  })
+
+  if (!response.ok) {
+    const detail = await response.text()
+    throw new Error(detail || `Falha ao interpretar lançamento (${response.status}).`)
+  }
+
+  const result = (await response.json()) as { extracao_ia?: AiExtraction }
+  if (!result.extracao_ia) throw new Error('A resposta da IA não contém os dados interpretados.')
+  return result.extracao_ia
+}
+
+export async function createLancamento(
+  transaction: Omit<Transaction, 'id'>,
+  userId: string,
+  accessToken: string,
+) {
+  const response = await fetch(`${API_URL}/lancamentos`, {
+=======
+>>>>>>> Stashed changes
 export function mapLancamento(
   row: Record<string, unknown>,
   categoryNames?: ReadonlyMap<number, string>,
@@ -79,6 +145,10 @@ export async function createLancamento(transaction: Omit<Transaction, 'id'> & { 
   }
 
   const response = await fetch(getApiUrl('/lancamentos'), {
+<<<<<<< Updated upstream
+=======
+>>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
+>>>>>>> Stashed changes
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -88,8 +158,19 @@ export async function createLancamento(transaction: Omit<Transaction, 'id'> & { 
       description: transaction.description,
       amount: transaction.amount,
       date: transaction.date,
+<<<<<<< Updated upstream
       tipo: transaction.type,
       categoria_id: transaction.categoriaId,
+=======
+<<<<<<< HEAD
+      user_id: userId,
+      categoria_id: transaction.categoryId ?? null,
+      forma_pagamento_id: transaction.paymentMethodId ?? null,
+=======
+      tipo: transaction.type,
+      categoria_id: transaction.categoriaId,
+>>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
+>>>>>>> Stashed changes
     }),
   })
 
