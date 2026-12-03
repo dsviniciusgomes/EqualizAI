@@ -22,6 +22,8 @@ O front-end é uma aplicação Next.js. Configure `NEXT_PUBLIC_API_URL` como a U
 
 No backend, `FRONTEND_ORIGINS` aceita uma lista de origens separadas por vírgula. Por padrão, são permitidos `localhost` e `127.0.0.1` nas portas 3000 e 5173, além de origens HTTPS de projetos `vercel.app`. Inclua o domínio de produção personalizado em `FRONTEND_ORIGINS`.
 
+Configure `GOOGLE_API_KEY` ou `GEMINI_API_KEY` no ambiente do backend para autenticar a integração Gemini; se ambas estiverem definidas, `GOOGLE_API_KEY` tem precedência. O modelo padrão é `gemini-3.8-flash`, que pode ser alterado por `GEMINI_MODEL`.
+
 O endpoint recebe `{"texto":"Gastei 45 no mercado hoje"}` e retorna a extração da IA. Ele não grava o lançamento: a interface apresenta os dados para confirmação antes de adicioná-los. A chamada exige um token de sessão válido de uma conta aprovada.
 
 O front-end envia o access token como `Authorization: Bearer` nas chamadas da API. O backend valida o JWT e a aprovação da conta; a listagem filtra pelo usuário autenticado, e a criação define `user_id` pelo usuário validado. As operações no Supabase usam esse JWT para que as políticas de RLS sejam aplicadas. O cliente não deve enviar `user_id` no corpo da requisição.

@@ -6,12 +6,27 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from google import genai
 from google.genai import types
 from typing import Literal, Optional
 from supabase import create_client, Client
 from dotenv import load_dotenv
+
+if __package__:
+    from .ai_helpers import (
+        filter_user_categories,
+        normalize_category_id,
+        parse_gemini_json,
+        resolve_transaction_category,
+    )
+else:
+    from ai_helpers import (
+        filter_user_categories,
+        normalize_category_id,
+        parse_gemini_json,
+        resolve_transaction_category,
+    )
 
 # Aponta explicitamente para o .env na mesma pasta do main.py
 env_path = Path(__file__).resolve().parent / '.env'
@@ -91,17 +106,18 @@ def get_user_supabase_client(access_token: str):
     user_supabase.postgrest.auth(access_token)
     return user_supabase
 
-def get_user_categories(access_token: str):
+def get_user_categories(access_token: str, user_id: str):
     try:
         response = (
             get_user_supabase_client(access_token)
             .table("categoria")
-            .select("id, name, type, is_system")
+            .select("id, name, type, is_system, user_id")
+            .or_(f"user_id.is.null,user_id.eq.{user_id}")
             .order("is_system", desc=True)
             .order("name")
             .execute()
         )
-        return response.data
+        return filter_user_categories(response.data or [], user_id)
     except Exception as exc:
         logging.exception("Falha ao carregar categorias do usuário autenticado.")
         raise HTTPException(status_code=500, detail="Não foi possível carregar suas categorias.") from exc
@@ -156,7 +172,7 @@ def create_lancamento(
     authenticated: tuple = Depends(get_approved_authenticated_user),
 ):
     user, access_token = authenticated
-    categories = get_user_categories(access_token)
+    categories = get_user_categories(access_token, user.id)
     expected_category_type = category_type_for_transaction(lancamento.tipo)
     matching_categories = [
         category
@@ -193,17 +209,24 @@ def home():
 
 #Endpoint IA
 
-ai_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+GEMINI_API_KEY = (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY") or "").strip() or None
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+ai_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 class TransacaoTexto(BaseModel):
     texto: str = Field(min_length=1)
 
 class ExtracaoTransacao(BaseModel):
-    description: str = Field(min_length=1)
+    description: Optional[str] = None
     amount: float = Field(gt=0)
-    date: date
+    date: Optional[date] = None
     tipo: Literal["receita", "despesa"]
     categoria_id: Optional[int] = None
+
+    @field_validator("categoria_id", mode="before")
+    @classmethod
+    def invalid_category_id_is_uncertain(cls, value):
+        return normalize_category_id(value)
 
 # Rota inteligente com IA de verdade (Gemini)
 @app.post("/ia/processar-transacao")
@@ -211,9 +234,19 @@ def processar_transacao_com_ia(
     dados: TransacaoTexto,
     authenticated: tuple = Depends(get_approved_authenticated_user),
 ):
+    if ai_client is None:
+        logging.error(
+            "Integração Gemini não configurada: defina GOOGLE_API_KEY ou GEMINI_API_KEY."
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Integração de IA não configurada no servidor.",
+        )
+
+    phase = "preparação da requisição"
     try:
         user, access_token = authenticated
-        categories = get_user_categories(access_token)
+        categories = get_user_categories(access_token, user.id)
         categories_context = [
             {"id": category["id"], "name": category["name"], "type": category["type"]}
             for category in categories
@@ -234,8 +267,9 @@ def processar_transacao_com_ia(
           ou "expense" para despesa. Se não houver correspondência clara, retorne null.
         """
 
+        phase = "chamada ao Gemini"
         response = ai_client.models.generate_content(
-            model='gemini-3.8-flash',
+            model=GEMINI_MODEL,
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",
@@ -243,9 +277,10 @@ def processar_transacao_com_ia(
             ),
         )
 
+        phase = "parsing e validação da resposta do Gemini"
         if not response.text:
             raise ValueError("A IA retornou uma resposta vazia.")
-        dados_ia = ExtracaoTransacao.model_validate(json.loads(response.text))
+        dados_ia = ExtracaoTransacao.model_validate(parse_gemini_json(response.text))
         expected_category_type = category_type_for_transaction(dados_ia.tipo)
         matching_categories = [
             category
@@ -259,25 +294,28 @@ def processar_transacao_com_ia(
                 detail=f"Cadastre uma categoria de {category_label} antes de salvar a movimentação.",
             )
 
-        selected_category = next(
-            (
-                category
-                for category in matching_categories
-                if category.get("id") == dados_ia.categoria_id
-            ),
-            None,
+        selected_category, used_category_fallback = resolve_transaction_category(
+            matching_categories,
+            expected_category_type,
+            dados_ia.categoria_id,
         )
         if selected_category is None:
-            selected_category = next(
-                (
-                    category
-                    for category in matching_categories
-                    if category.get("name", "").strip().casefold() == "outros"
-                ),
-                matching_categories[0],
+            category_label = "receita" if dados_ia.tipo == "receita" else "despesa"
+            raise HTTPException(
+                status_code=422,
+                detail=f"Cadastre uma categoria de {category_label} antes de salvar a movimentação.",
+            )
+        if used_category_fallback:
+            logging.warning(
+                "Gemini não sugeriu uma categoria válida; usando fallback seguro "
+                "(tipo=%s, categoria_id=%s).",
+                dados_ia.tipo,
+                selected_category["id"],
             )
 
         extraction = dados_ia.model_dump(mode="json")
+        extraction["description"] = (dados_ia.description or "").strip() or dados.texto.strip()
+        extraction["date"] = (dados_ia.date or date.today()).isoformat()
         extraction["categoria_id"] = selected_category["id"]
         extraction["categoria"] = selected_category["name"]
         return {
@@ -288,5 +326,9 @@ def processar_transacao_com_ia(
     except HTTPException:
         raise
     except Exception as e:
-        logging.exception("Falha ao processar transação com IA")
+        logging.exception(
+            "Falha na etapa '%s' ao processar transação com Gemini (model=%s).",
+            phase,
+            GEMINI_MODEL,
+        )
         raise HTTPException(status_code=502, detail="Não foi possível interpretar a transação com a IA.") from e
