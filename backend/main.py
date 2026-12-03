@@ -222,10 +222,17 @@ class TransacaoTexto(BaseModel):
 
 class ExtracaoTransacao(BaseModel):
     description: Optional[str] = None
-    amount: float = Field(gt=0)
+    amount: float
     date: Optional[date] = None
     tipo: Literal["receita", "despesa"]
     categoria_id: Optional[int] = None
+
+    @field_validator("amount")
+    @classmethod
+    def amount_must_be_positive(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("amount must be greater than zero")
+        return value
 
     @field_validator("categoria_id", mode="before")
     @classmethod
