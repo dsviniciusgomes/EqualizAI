@@ -1,7 +1,7 @@
 import os
 import json
 import logging
-from datetime import date
+from datetime import date as Date
 from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -223,9 +223,22 @@ class TransacaoTexto(BaseModel):
 class ExtracaoTransacao(BaseModel):
     description: Optional[str] = None
     amount: float
-    date: Optional[date] = None
+    date: Optional[Date] = None
     tipo: Literal["receita", "despesa"]
     categoria_id: Optional[int] = None
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def invalid_date_is_none(cls, value):
+        if value is None or isinstance(value, Date):
+            return value
+        if isinstance(value, str):
+            try:
+                parsed_date = Date.fromisoformat(value)
+            except ValueError:
+                return None
+            return parsed_date if parsed_date.isoformat() == value else None
+        return None
 
     @field_validator("amount")
     @classmethod
@@ -272,7 +285,7 @@ def processar_transacao_com_ia(
         Retorne JSON com:
         - description: descrição curta da movimentação.
         - amount: valor numérico positivo.
-        - date: data YYYY-MM-DD; se não for mencionada, use {date.today()}.
+        - date: data YYYY-MM-DD; se não for mencionada, use {Date.today()}.
         - tipo: "receita" ou "despesa".
         - categoria_id: id exato de uma categoria da lista, com type "income" para receita
           ou "expense" para despesa. Se não houver correspondência clara, retorne null.
@@ -326,7 +339,7 @@ def processar_transacao_com_ia(
 
         extraction = dados_ia.model_dump(mode="json")
         extraction["description"] = (dados_ia.description or "").strip() or dados.texto.strip()
-        extraction["date"] = (dados_ia.date or date.today()).isoformat()
+        extraction["date"] = (dados_ia.date or Date.today()).isoformat()
         extraction["categoria_id"] = selected_category["id"]
         extraction["categoria"] = selected_category["name"]
         return {
