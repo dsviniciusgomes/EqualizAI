@@ -3,23 +3,14 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ArrowUp, Check, Sparkles, X } from 'lucide-react'
 import { useFinance } from '@/lib/finance/store'
-<<<<<<< HEAD
 import { processTransacao } from '@/lib/finance/api'
-import { loadEntryOptions, type EntryOptions, type FinanceCategory } from '@/lib/finance/entry-options'
-import { PAYMENT_METHODS, type PaymentMethod, type Transaction, type TxType } from '@/lib/finance/types'
-=======
-import { parseNaturalLanguage, type ParsedEntry } from '@/lib/finance/ai-parser'
-import { formatBRL, formatFullDate } from '@/lib/finance/format'
-import { getApiUrl } from '@/lib/api'
-import { getSupabaseClient } from '@/lib/supabase'
-<<<<<<< Updated upstream
-=======
->>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
->>>>>>> Stashed changes
+import { parseNaturalLanguage } from '@/lib/finance/ai-parser'
+import { loadEntryOptions, type EntryOptions } from '@/lib/finance/entry-options'
+import { PAYMENT_METHODS, type Category, type NewTransaction, type PaymentMethod, type TxType } from '@/lib/finance/types'
 import { cn } from '@/lib/utils'
 import { Field, Panel, PanelHeader, Segmented, SelectInput, TextInput } from './primitives'
 
-type ReviewEntry = Omit<Transaction, 'id' | 'source'>
+type ReviewEntry = Omit<NewTransaction, 'source'>
 type Message =
   | { id: string; role: 'user'; text: string }
   | { id: string; role: 'ai'; status: 'thinking' }
@@ -39,44 +30,12 @@ const SUGGESTIONS = [
   'Paguei 89,90 de internet ontem no boleto',
 ]
 
-interface AiExtraction {
-  description: string
-  amount: number
-  date: string
-  categoria_id: number
-  categoria: string
-  tipo: 'receita' | 'despesa'
-}
-
-function isAiExtractionResponse(value: unknown): value is { extracao_ia: AiExtraction } {
-  if (typeof value !== 'object' || value === null || !('extracao_ia' in value)) return false
-  const extraction = value.extracao_ia
-  return (
-    typeof extraction === 'object' &&
-    extraction !== null &&
-    'description' in extraction &&
-    typeof extraction.description === 'string' &&
-    extraction.description.trim().length > 0 &&
-    'amount' in extraction &&
-    typeof extraction.amount === 'number' &&
-    Number.isFinite(extraction.amount) &&
-    extraction.amount > 0 &&
-    'date' in extraction &&
-    typeof extraction.date === 'string' &&
-    /^\d{4}-\d{2}-\d{2}$/.test(extraction.date) &&
-    'categoria_id' in extraction &&
-    typeof extraction.categoria_id === 'number' &&
-    Number.isSafeInteger(extraction.categoria_id) &&
-    'categoria' in extraction &&
-    typeof extraction.categoria === 'string' &&
-    extraction.categoria.trim().length > 0 &&
-    'tipo' in extraction &&
-    (extraction.tipo === 'receita' || extraction.tipo === 'despesa')
-  )
+function categoryTypeForTransaction(type: TxType): Category['type'] {
+  return type === 'receita' ? 'income' : 'expense'
 }
 
 export function AiEntryChat() {
-  const { addTransaction, userId, accessToken } = useFinance()
+  const { addTransaction, today } = useFinance()
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [busy, setBusy] = useState(false)
@@ -89,24 +48,16 @@ export function AiEntryChat() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
   }, [messages])
 
-<<<<<<< Updated upstream
-=======
-<<<<<<< HEAD
   useEffect(() => {
     let active = true
-    if (!userId) {
-      setOptionsLoading(false)
-      return
-    }
-
-    setOptionsLoading(true)
-    setOptionsError('')
-    void loadEntryOptions(userId)
+    void loadEntryOptions()
       .then((loaded) => {
         if (active) setOptions(loaded)
       })
       .catch((error: unknown) => {
-        if (active) setOptionsError(error instanceof Error ? error.message : 'Não foi possível carregar as opções.')
+        if (active) {
+          setOptionsError(error instanceof Error ? error.message : 'Não foi possível carregar as opções.')
+        }
       })
       .finally(() => {
         if (active) setOptionsLoading(false)
@@ -115,320 +66,133 @@ export function AiEntryChat() {
     return () => {
       active = false
     }
-  }, [userId])
+  }, [])
 
-=======
->>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
->>>>>>> Stashed changes
   async function process(text: string) {
     const trimmed = text.trim()
     if (!trimmed || busy) return
     const userMessageId = crypto.randomUUID()
     const aiId = crypto.randomUUID()
-    setMessages((m) => [...m, { id: userMessageId, role: 'user', text: trimmed }, { id: aiId, role: 'ai', status: 'thinking' }])
+    setMessages((current) => [
+      ...current,
+      { id: userMessageId, role: 'user', text: trimmed },
+      { id: aiId, role: 'ai', status: 'thinking' },
+    ])
     setInput('')
     setBusy(true)
-<<<<<<< Updated upstream
 
     try {
-      const { data: sessionData, error: sessionError } = await getSupabaseClient().auth.getSession()
-      if (sessionError) throw new Error(`Não foi possível recuperar a sessão do Supabase: ${sessionError.message}`)
-      const accessToken = sessionData.session?.access_token
-      if (!accessToken) throw new Error('Sua sessão expirou. Entre novamente para usar a interpretação por IA.')
-
-      const url = getApiUrl('/ia/processar-transacao')
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ texto: trimmed }),
-      })
-
-      if (!response.ok) {
-        const details = await response.text()
-        let errorMessage = `HTTP ${response.status} ${response.statusText}: ${details || 'resposta sem detalhes'}`
-        try {
-          const errorPayload: unknown = JSON.parse(details)
-          if (
-            typeof errorPayload === 'object' &&
-            errorPayload !== null &&
-            'detail' in errorPayload &&
-            typeof errorPayload.detail === 'string'
-          ) {
-            errorMessage = errorPayload.detail
-          }
-        } catch {
-          // Keep the response text when the API does not return JSON.
-        }
-        throw new Error(errorMessage)
-      }
-
-      const payload: unknown = await response.json()
-      if (!isAiExtractionResponse(payload)) {
-        throw new Error('A API retornou uma resposta de extração inválida.')
-      }
+      if (optionsLoading) throw new Error('Aguarde o carregamento das categorias antes de usar a IA.')
+      if (optionsError) throw new Error(optionsError)
+      const extraction = await processTransacao(trimmed)
+      const type = extraction.tipo
+      const category = options.categories.find(
+        (option) =>
+          option.id === extraction.categoria_id &&
+          option.type === categoryTypeForTransaction(type),
+      )
+      if (!category) throw new Error('A IA não retornou uma categoria válida para este tipo de lançamento.')
 
       const localEntry = parseNaturalLanguage(trimmed, today)
-      const entry: ParsedEntry = {
-        description: payload.extracao_ia.description.trim(),
-        amount: payload.extracao_ia.amount,
-        date: payload.extracao_ia.date,
-        category: payload.extracao_ia.categoria,
-        categoriaId: payload.extracao_ia.categoria_id,
-        type: payload.extracao_ia.tipo,
-        payment: localEntry?.payment ?? 'Pix',
-        confidence: localEntry ? Math.max(localEntry.confidence, 0.8) : 0.75,
-      }
-
-      setMessages((m) =>
-        m.map((msg) =>
-          msg.id === aiId ? { id: aiId, role: 'ai', status: 'parsed', entry, state: 'pending' } : msg,
-        ),
-      )
-    } catch (error) {
-=======
-<<<<<<< HEAD
-    try {
-      if (!userId || !accessToken) throw new Error('Sua sessão expirou. Entre novamente para usar a IA.')
-      const extraction = await processTransacao(trimmed, userId, accessToken, options.categories)
-      const type = extraction.tipo === 'receita' ? 'receita' : 'despesa'
-      const categoryOptions = options.categories.filter((category) => category.type === type)
-      const extractedCategoryId = extraction.categoria_id
-      const matchingCategory =
-        categoryOptions.find((category) => category.id === extractedCategoryId) ??
-        categoryOptions.find(
-          (category) =>
-            category.name.toLocaleLowerCase('pt-BR') === extraction.categoria.toLocaleLowerCase('pt-BR'),
-        )
-      const payment = PAYMENT_METHODS.find(
-        (method) =>
-          method.toLocaleLowerCase('pt-BR') === extraction.forma_pagamento.trim().toLocaleLowerCase('pt-BR'),
-      ) ?? 'Pix'
+      const payment =
+        PAYMENT_METHODS.find((method) => method === extraction.forma_pagamento) ??
+        localEntry?.payment ??
+        'Pix'
       const entry: ReviewEntry = {
         description: extraction.description,
         amount: extraction.amount,
         date: extraction.date,
+        category: category.name,
+        categoriaId: category.id,
         type,
-        category: matchingCategory?.name ?? extraction.categoria,
-        categoryId: matchingCategory?.id ?? extractedCategoryId ?? undefined,
         payment,
         paymentMethodId: options.paymentMethodIds[payment],
       }
-      setMessages((m) =>
-        m.map((msg) =>
-          msg.id !== aiId
-            ? msg
-            : { id: aiId, role: 'ai', status: 'parsed', entry, state: 'pending' },
+
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === aiId
+            ? { id: aiId, role: 'ai', status: 'parsed', entry, state: 'pending' }
+            : message,
         ),
       )
     } catch (error) {
-      setMessages((m) =>
-        m.map((msg) =>
-          msg.id === aiId && msg.role === 'ai' && msg.status === 'thinking'
-=======
-
-    try {
-      const { data: sessionData, error: sessionError } = await getSupabaseClient().auth.getSession()
-      if (sessionError) throw new Error(`Não foi possível recuperar a sessão do Supabase: ${sessionError.message}`)
-      const accessToken = sessionData.session?.access_token
-      if (!accessToken) throw new Error('Sua sessão expirou. Entre novamente para usar a interpretação por IA.')
-
-      const url = getApiUrl('/ia/processar-transacao')
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ texto: trimmed }),
-      })
-
-      if (!response.ok) {
-        const details = await response.text()
-        let errorMessage = `HTTP ${response.status} ${response.statusText}: ${details || 'resposta sem detalhes'}`
-        try {
-          const errorPayload: unknown = JSON.parse(details)
-          if (
-            typeof errorPayload === 'object' &&
-            errorPayload !== null &&
-            'detail' in errorPayload &&
-            typeof errorPayload.detail === 'string'
-          ) {
-            errorMessage = errorPayload.detail
-          }
-        } catch {
-          // Keep the response text when the API does not return JSON.
-        }
-        throw new Error(errorMessage)
-      }
-
-      const payload: unknown = await response.json()
-      if (!isAiExtractionResponse(payload)) {
-        throw new Error('A API retornou uma resposta de extração inválida.')
-      }
-
-      const localEntry = parseNaturalLanguage(trimmed, today)
-      const entry: ParsedEntry = {
-        description: payload.extracao_ia.description.trim(),
-        amount: payload.extracao_ia.amount,
-        date: payload.extracao_ia.date,
-        category: payload.extracao_ia.categoria,
-        categoriaId: payload.extracao_ia.categoria_id,
-        type: payload.extracao_ia.tipo,
-        payment: localEntry?.payment ?? 'Pix',
-        confidence: localEntry ? Math.max(localEntry.confidence, 0.8) : 0.75,
-      }
-
-      setMessages((m) =>
-        m.map((msg) =>
-          msg.id === aiId ? { id: aiId, role: 'ai', status: 'parsed', entry, state: 'pending' } : msg,
-        ),
-      )
-    } catch (error) {
->>>>>>> Stashed changes
       console.error('Falha ao chamar a API de processamento de transações:', error)
-      setMessages((m) =>
-        m.map((msg) =>
-          msg.id === aiId
-<<<<<<< Updated upstream
-=======
->>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
->>>>>>> Stashed changes
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === aiId
             ? {
                 id: aiId,
                 role: 'ai',
                 status: 'error',
-<<<<<<< Updated upstream
                 text: error instanceof Error
                   ? error.message
                   : 'Não foi possível processar sua movimentação. Verifique a conexão com a API e tente novamente.',
-=======
-<<<<<<< HEAD
-                text: error instanceof Error ? error.message : 'Não foi possível interpretar o lançamento.',
->>>>>>> Stashed changes
               }
-            : msg,
+            : message,
         ),
       )
     } finally {
       setBusy(false)
     }
-<<<<<<< Updated upstream
-=======
   }
 
   async function resolve(id: string, data: ReviewEntry) {
-    const target = messages.find((msg) => msg.id === id)
+    const target = messages.find((message) => message.id === id)
     if (!target || target.role !== 'ai' || target.status !== 'parsed' || target.state !== 'pending') return
+
     setMessages((current) =>
-      current.map((msg) =>
-        msg.id === id && msg.role === 'ai' && msg.status === 'parsed'
-          ? { ...msg, state: 'saving', saveError: undefined }
-          : msg,
+      current.map((message) =>
+        message.id === id && message.role === 'ai' && message.status === 'parsed'
+          ? { ...message, state: 'saving', saveError: undefined }
+          : message,
       ),
     )
     try {
       await addTransaction({ ...data, source: 'ia' })
     } catch (saveError) {
       setMessages((current) =>
-        current.map((msg) =>
-          msg.id === id && msg.role === 'ai' && msg.status === 'parsed'
+        current.map((message) =>
+          message.id === id && message.role === 'ai' && message.status === 'parsed'
             ? {
-                ...msg,
+                ...message,
                 state: 'pending',
                 saveError: saveError instanceof Error ? saveError.message : 'Não foi possível salvar o lançamento.',
               }
-            : msg,
+            : message,
         ),
       )
       return
-=======
-                text: error instanceof Error
-                  ? error.message
-                  : 'Não foi possível processar sua movimentação. Verifique a conexão com a API e tente novamente.',
-              }
-            : msg,
-        ),
-      )
-    } finally {
-      setBusy(false)
     }
->>>>>>> Stashed changes
-  }
-
-  async function resolve(id: string, action: 'saved' | 'discarded') {
-    const target = messages.find((msg) => msg.id === id)
-    if (!target || target.role !== 'ai' || target.status !== 'parsed' || target.state !== 'pending') return
-    if (action === 'saved') {
-      const categoriaId = target.entry.categoriaId
-      if (typeof categoriaId !== 'number' || !Number.isSafeInteger(categoriaId)) {
-        setMessages((current) =>
-          current.map((msg) =>
-            msg.id === id && msg.role === 'ai' && msg.status === 'parsed'
-              ? { ...msg, saveError: 'A resposta da IA não incluiu uma categoria válida. Reprocesse a movimentação.' }
-              : msg,
-          ),
-        )
-        return
-      }
-      const { confidence: _confidence, ...data } = target.entry
-      setMessages((current) =>
-        current.map((msg) =>
-          msg.id === id && msg.role === 'ai' && msg.status === 'parsed'
-            ? { ...msg, state: 'saving', saveError: undefined }
-            : msg,
-        ),
-      )
-      try {
-        await addTransaction({ ...data, categoriaId, source: 'ia' })
-      } catch (saveError) {
-        setMessages((current) =>
-          current.map((msg) =>
-            msg.id === id && msg.role === 'ai' && msg.status === 'parsed'
-              ? {
-                  ...msg,
-                  state: 'pending',
-                  saveError:
-                    saveError instanceof Error ? saveError.message : 'Não foi possível salvar o lançamento.',
-                }
-              : msg,
-          ),
-        )
-        return
-      }
->>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
-    }
-    setMessages((m) =>
-      m.map((msg) =>
-        msg.id === id && msg.role === 'ai' && msg.status === 'parsed'
-          ? { ...msg, state: 'saved', saveError: undefined }
-          : msg,
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === id && message.role === 'ai' && message.status === 'parsed'
+          ? { ...message, state: 'saved', saveError: undefined }
+          : message,
       ),
     )
   }
 
   function discard(id: string) {
-    setMessages((m) =>
-      m.map((msg) =>
-        msg.id === id && msg.role === 'ai' && msg.status === 'parsed' && msg.state === 'pending'
-          ? { ...msg, state: 'discarded', saveError: undefined }
-          : msg,
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === id && message.role === 'ai' && message.status === 'parsed' && message.state === 'pending'
+          ? { ...message, state: 'discarded', saveError: undefined }
+          : message,
       ),
     )
   }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    process(input)
+    void process(input)
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Enter' && !e.shiftKey) {
       if (e.nativeEvent.isComposing || e.keyCode === 229) return
       e.preventDefault()
-      process(input)
+      void process(input)
     }
   }
 
@@ -446,7 +210,7 @@ export function AiEntryChat() {
 
       <div
         ref={scrollRef}
-        className="mx-6 mt-5 flex min-h-[260px] flex-1 flex-col gap-3 overflow-y-auto rounded-xl bg-background p-4 max-h-[340px]"
+        className="mx-6 mt-5 flex min-h-[260px] max-h-[340px] flex-1 flex-col gap-3 overflow-y-auto rounded-xl bg-background p-4"
         aria-live="polite"
       >
         {!messages.length && (
@@ -455,39 +219,40 @@ export function AiEntryChat() {
               Experimente uma das frases abaixo. A IA extrai valor, data, categoria e forma de pagamento.
             </p>
             <div className="flex flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((s) => (
+              {SUGGESTIONS.map((suggestion) => (
                 <button
-                  key={s}
+                  key={suggestion}
                   type="button"
-                  onClick={() => process(s)}
-                  className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-foreground/80 transition-all hover:-translate-y-px hover:border-primary/40 hover:text-foreground"
+                  onClick={() => void process(suggestion)}
+                  disabled={busy || optionsLoading || !!optionsError}
+                  className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-foreground/80 transition-all hover:-translate-y-px hover:border-primary/40 hover:text-foreground disabled:opacity-50"
                 >
-                  {s}
+                  {suggestion}
                 </button>
               ))}
             </div>
           </div>
         )}
 
-        {messages.map((msg) => {
-          if (msg.role === 'user') {
+        {messages.map((message) => {
+          if (message.role === 'user') {
             return (
-              <div key={msg.id} className="flex justify-end animate-in fade-in slide-in-from-bottom-1 duration-300">
+              <div key={message.id} className="flex justify-end animate-in fade-in slide-in-from-bottom-1 duration-300">
                 <p className="max-w-[85%] rounded-2xl rounded-br-md bg-foreground px-4 py-2.5 text-sm text-background">
-                  {msg.text}
+                  {message.text}
                 </p>
               </div>
             )
           }
-          if (msg.status === 'thinking') {
+          if (message.status === 'thinking') {
             return (
-              <div key={msg.id} className="flex items-center gap-2 text-xs text-muted-foreground animate-in fade-in">
+              <div key={message.id} className="flex items-center gap-2 text-xs text-muted-foreground animate-in fade-in">
                 <span className="flex gap-1" aria-hidden="true">
-                  {[0, 150, 300].map((d) => (
+                  {[0, 150, 300].map((delay) => (
                     <span
-                      key={d}
+                      key={delay}
                       className="size-1.5 animate-bounce rounded-full bg-primary/70"
-                      style={{ animationDelay: `${d}ms` }}
+                      style={{ animationDelay: `${delay}ms` }}
                     />
                   ))}
                 </span>
@@ -495,17 +260,21 @@ export function AiEntryChat() {
               </div>
             )
           }
-          if (msg.status === 'error') {
+          if (message.status === 'error') {
             return (
-              <p key={msg.id} className="max-w-[85%] rounded-2xl rounded-bl-md border border-border bg-card px-4 py-2.5 text-sm text-muted-foreground animate-in fade-in">
-                {msg.text}
+              <p
+                key={message.id}
+                role="alert"
+                className="max-w-[85%] rounded-2xl rounded-bl-md border border-border bg-card px-4 py-2.5 text-sm text-muted-foreground animate-in fade-in"
+              >
+                {message.text}
               </p>
             )
           }
           return (
             <ParsedCard
-              key={msg.id}
-              message={msg}
+              key={message.id}
+              message={message}
               categories={options.categories}
               paymentMethodIds={options.paymentMethodIds}
               optionsLoading={optionsLoading}
@@ -533,7 +302,7 @@ export function AiEntryChat() {
           />
           <button
             type="submit"
-            disabled={!input.trim() || busy}
+            disabled={!input.trim() || busy || optionsLoading || !!optionsError}
             aria-label="Enviar para a IA"
             className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-all hover:brightness-105 active:scale-95 disabled:bg-muted disabled:text-muted-foreground"
           >
@@ -555,7 +324,7 @@ function ParsedCard({
   onDiscard,
 }: {
   message: Extract<Message, { status: 'parsed' }>
-  categories: FinanceCategory[]
+  categories: Category[]
   paymentMethodIds: EntryOptions['paymentMethodIds']
   optionsLoading: boolean
   optionsError: string
@@ -567,24 +336,21 @@ function ParsedCard({
   const [description, setDescription] = useState(entry.description)
   const [amount, setAmount] = useState(String(entry.amount))
   const [date, setDate] = useState(entry.date)
-  const [categoryId, setCategoryId] = useState(String(entry.categoryId ?? ''))
+  const [categoryId, setCategoryId] = useState(String(entry.categoriaId))
   const [payment, setPayment] = useState<PaymentMethod>(entry.payment)
   const [validationError, setValidationError] = useState('')
-  const availableCategories = categories.filter((category) => category.type === type)
+  const availableCategories = categories.filter((category) => category.type === categoryTypeForTransaction(type))
   const isPending = state === 'pending'
 
   useEffect(() => {
     if (!availableCategories.some((category) => String(category.id) === categoryId)) {
-      const matchingCategory = availableCategories.find(
-        (category) => category.name.toLocaleLowerCase('pt-BR') === entry.category.toLocaleLowerCase('pt-BR'),
-      )
-      setCategoryId(String(matchingCategory?.id ?? availableCategories[0]?.id ?? ''))
+      setCategoryId(String(availableCategories[0]?.id ?? ''))
     }
-  }, [availableCategories, categoryId, entry.category])
+  }, [availableCategories, categoryId])
 
   function changeType(nextType: TxType) {
     setType(nextType)
-    const nextCategories = categories.filter((category) => category.type === nextType)
+    const nextCategories = categories.filter((category) => category.type === categoryTypeForTransaction(nextType))
     if (!nextCategories.some((category) => String(category.id) === categoryId)) {
       setCategoryId(String(nextCategories[0]?.id ?? ''))
     }
@@ -595,22 +361,26 @@ function ParsedCard({
     const numericAmount = Number(amount.replace(',', '.'))
     const selectedCategory = availableCategories.find((category) => String(category.id) === categoryId)
     if (!description.trim()) return setValidationError('Informe uma descrição.')
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) return setValidationError('Informe um valor maior que zero.')
-    if (!date) return setValidationError('Informe a data.')
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      return setValidationError('Informe um valor maior que zero.')
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return setValidationError('Informe uma data válida.')
     if (!selectedCategory) return setValidationError('Selecione uma categoria.')
-    if (paymentMethodIds[payment] === undefined) {
+    const paymentMethodId = paymentMethodIds[payment]
+    if (paymentMethodId === undefined) {
       return setValidationError('A forma de pagamento selecionada não está disponível para salvar.')
     }
+
     setValidationError('')
     onSave(message.id, {
       description: description.trim(),
       amount: Math.round(numericAmount * 100) / 100,
       date,
-      type,
       category: selectedCategory.name,
-      categoryId: selectedCategory.id,
+      categoriaId: selectedCategory.id,
+      type,
       payment,
-      paymentMethodId: paymentMethodIds[payment],
+      paymentMethodId,
     })
   }
 
@@ -633,7 +403,11 @@ function ParsedCard({
             ]}
           />
           <Field label="Descrição" htmlFor={`ai-desc-${message.id}`}>
-            <TextInput id={`ai-desc-${message.id}`} value={description} onChange={(e) => setDescription(e.target.value)} />
+            <TextInput
+              id={`ai-desc-${message.id}`}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Valor (R$)" htmlFor={`ai-amount-${message.id}`}>
@@ -649,7 +423,12 @@ function ParsedCard({
               />
             </Field>
             <Field label="Data" htmlFor={`ai-date-${message.id}`}>
-              <TextInput id={`ai-date-${message.id}`} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <TextInput
+                id={`ai-date-${message.id}`}
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
             </Field>
           </div>
           <Field label="Categoria" htmlFor={`ai-category-${message.id}`}>
@@ -657,11 +436,12 @@ function ParsedCard({
               id={`ai-category-${message.id}`}
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
-              disabled={optionsLoading || !!optionsError}
+              disabled={optionsLoading || !!optionsError || availableCategories.length === 0}
             >
-              <option value="">Selecione uma categoria</option>
               {availableCategories.map((category) => (
-                <option key={category.id} value={category.id}>{category.name}</option>
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
               ))}
             </SelectInput>
           </Field>
@@ -671,24 +451,24 @@ function ParsedCard({
               value={payment}
               onChange={(e) => setPayment(e.target.value as PaymentMethod)}
             >
-              {PAYMENT_METHODS.map((method) => <option key={method}>{method}</option>)}
+              {PAYMENT_METHODS.map((method) => (
+                <option key={method}>{method}</option>
+              ))}
             </SelectInput>
           </Field>
         </fieldset>
+
         {optionsLoading && <p role="status" className="text-xs text-muted-foreground">Carregando categorias…</p>}
         {optionsError && <p role="alert" className="text-xs text-destructive">{optionsError}</p>}
         {validationError && <p role="alert" className="text-xs text-destructive">{validationError}</p>}
-        {message.saveError && (
-          <p role="alert" className="text-xs text-destructive">
-            {message.saveError}
-          </p>
-        )}
+        {message.saveError && <p role="alert" className="text-xs text-destructive">{message.saveError}</p>}
+
         <div className="flex gap-2 border-t border-border/70 pt-3">
           {state === 'pending' ? (
             <>
               <button
                 type="submit"
-                disabled={optionsLoading || !!optionsError || !availableCategories.length}
+                disabled={optionsLoading || !!optionsError || availableCategories.length === 0}
                 className="flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary text-sm font-medium text-primary-foreground transition-all hover:brightness-105 active:scale-[0.98] disabled:opacity-50"
               >
                 <Check className="size-4" aria-hidden="true" /> Confirmar e salvar

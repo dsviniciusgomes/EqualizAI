@@ -40,15 +40,7 @@ export interface Transaction {
   amount: number
   date: string
   category: string
-<<<<<<< Updated upstream
   categoriaId?: number
-=======
-<<<<<<< HEAD
-  categoryId?: number
-=======
-  categoriaId?: number
->>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
->>>>>>> Stashed changes
   type: TxType
   payment: PaymentMethod
   paymentMethodId?: number

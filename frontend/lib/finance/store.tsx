@@ -12,8 +12,6 @@ export type ViewId = 'dashboard' | 'lancamentos' | 'categorias' | 'perfil'
 interface FinanceState {
   today: Date
   user: UserProfile | null
-  userId: string | null
-  accessToken: string | null
   view: ViewId
   transactions: Transaction[]
   futures: FutureEntry[]
@@ -208,8 +206,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     () => ({
       today,
       user,
-      userId,
-      accessToken,
       view,
       transactions,
       futures: seed.futures,
@@ -228,8 +224,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [
       today,
       user,
-      userId,
-      accessToken,
       view,
       transactions,
       seed,

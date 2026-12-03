@@ -1,17 +1,92 @@
-<<<<<<< Updated upstream
-import { PAYMENT_METHODS, type Transaction } from './types'
+import { PAYMENT_METHODS, type NewTransaction, type Transaction } from './types'
 import { getApiUrl } from '@/lib/api'
 import { getSupabaseClient } from '@/lib/supabase'
-=======
-<<<<<<< HEAD
-import type { Transaction } from './types'
-import type { FinanceCategory } from './entry-options'
-=======
-import { PAYMENT_METHODS, type Transaction } from './types'
-import { getApiUrl } from '@/lib/api'
-import { getSupabaseClient } from '@/lib/supabase'
->>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
->>>>>>> Stashed changes
+
+export interface AiExtraction {
+  description: string
+  amount: number
+  date: string
+  tipo: 'receita' | 'despesa'
+  categoria_id: number
+  categoria: string
+  forma_pagamento: string
+}
+
+function isAiExtractionResponse(value: unknown): value is { extracao_ia: AiExtraction } {
+  if (typeof value !== 'object' || value === null || !('extracao_ia' in value)) return false
+  const extraction = value.extracao_ia
+  return (
+    typeof extraction === 'object' &&
+    extraction !== null &&
+    'description' in extraction &&
+    typeof extraction.description === 'string' &&
+    extraction.description.trim().length > 0 &&
+    'amount' in extraction &&
+    typeof extraction.amount === 'number' &&
+    Number.isFinite(extraction.amount) &&
+    extraction.amount > 0 &&
+    'date' in extraction &&
+    typeof extraction.date === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(extraction.date) &&
+    'categoria_id' in extraction &&
+    typeof extraction.categoria_id === 'number' &&
+    Number.isSafeInteger(extraction.categoria_id) &&
+    'categoria' in extraction &&
+    typeof extraction.categoria === 'string' &&
+    extraction.categoria.trim().length > 0 &&
+    'tipo' in extraction &&
+    (extraction.tipo === 'receita' || extraction.tipo === 'despesa') &&
+    'forma_pagamento' in extraction &&
+    typeof extraction.forma_pagamento === 'string'
+  )
+}
+
+async function getAccessToken() {
+  const { data, error } = await getSupabaseClient().auth.getSession()
+  if (error) throw new Error(`Não foi possível recuperar a sessão do Supabase: ${error.message}`)
+  if (!data.session?.access_token) {
+    throw new Error('Sua sessão expirou. Entre novamente para continuar.')
+  }
+  return data.session.access_token
+}
+
+async function responseError(response: Response, action: string) {
+  const details = await response.text()
+  let message = `HTTP ${response.status} ${response.statusText}: ${details || 'resposta sem detalhes'}`
+  try {
+    const payload: unknown = JSON.parse(details)
+    if (
+      typeof payload === 'object' &&
+      payload !== null &&
+      'detail' in payload &&
+      typeof payload.detail === 'string'
+    ) {
+      message = payload.detail
+    }
+  } catch {
+    // Keep the response text when the API does not return JSON.
+  }
+  return new Error(message || `Falha ao ${action} (${response.status}).`)
+}
+
+export async function processTransacao(text: string) {
+  const accessToken = await getAccessToken()
+  const response = await fetch(getApiUrl('/ia/processar-transacao'), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ texto: text }),
+  })
+
+  if (!response.ok) throw await responseError(response, 'interpretar lançamento')
+  const payload: unknown = await response.json()
+  if (!isAiExtractionResponse(payload)) {
+    throw new Error('A API retornou uma resposta de extração inválida.')
+  }
+  return payload.extracao_ia
+}
 
 export function mapCategoryNames(
   rows: { id: unknown; name: unknown }[],
@@ -30,62 +105,7 @@ export function mapCategoryNames(
   }
   return categoryNames
 }
-<<<<<<< Updated upstream
 
-=======
-
-<<<<<<< HEAD
-export interface AiExtraction {
-  description: string
-  amount: number
-  date: string
-  tipo: 'receita' | 'despesa'
-  categoria: string
-  categoria_id: number | null
-  forma_pagamento: string
-}
-
-export async function processTransacao(
-  text: string,
-  userId: string,
-  accessToken: string,
-  categories: FinanceCategory[],
-) {
-  const response = await fetch(`${API_URL}/ia/processar-transacao`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({
-      texto: text,
-      user_id: userId,
-      categorias: categories.map((category) => ({
-        id: category.id,
-        nome: category.name,
-        tipo: category.type === 'receita' ? 'income' : 'expense',
-      })),
-    }),
-  })
-
-  if (!response.ok) {
-    const detail = await response.text()
-    throw new Error(detail || `Falha ao interpretar lançamento (${response.status}).`)
-  }
-
-  const result = (await response.json()) as { extracao_ia?: AiExtraction }
-  if (!result.extracao_ia) throw new Error('A resposta da IA não contém os dados interpretados.')
-  return result.extracao_ia
-}
-
-export async function createLancamento(
-  transaction: Omit<Transaction, 'id'>,
-  userId: string,
-  accessToken: string,
-) {
-  const response = await fetch(`${API_URL}/lancamentos`, {
-=======
->>>>>>> Stashed changes
 export function mapLancamento(
   row: Record<string, unknown>,
   categoryNames?: ReadonlyMap<number, string>,
@@ -123,6 +143,10 @@ export function mapLancamento(
     (typeof row.category === 'string' ? row.category : undefined)
   const payment = row.payment ?? row.forma_pagamento
   const paymentMethod = PAYMENT_METHODS.find((method) => method === payment) ?? 'Pix'
+  const paymentMethodId =
+    row.forma_pagamento_id === null || row.forma_pagamento_id === undefined
+      ? undefined
+      : Number(row.forma_pagamento_id)
 
   return {
     id: String(row.id),
@@ -133,51 +157,30 @@ export function mapLancamento(
     categoriaId: validCategoryId ? normalizedCategoryId : undefined,
     type,
     payment: paymentMethod,
+    paymentMethodId: Number.isSafeInteger(paymentMethodId) ? paymentMethodId : undefined,
     source: row.source === 'ia' ? 'ia' : 'manual',
   }
 }
 
-export async function createLancamento(transaction: Omit<Transaction, 'id'> & { categoriaId: number }) {
-  const { data, error } = await getSupabaseClient().auth.getSession()
-  if (error) throw new Error(`Não foi possível recuperar a sessão do Supabase: ${error.message}`)
-  if (!data.session?.access_token) {
-    throw new Error('Sua sessão expirou. Entre novamente para salvar o lançamento.')
-  }
-
+export async function createLancamento(transaction: NewTransaction) {
+  const accessToken = await getAccessToken()
   const response = await fetch(getApiUrl('/lancamentos'), {
-<<<<<<< Updated upstream
-=======
->>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
->>>>>>> Stashed changes
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${data.session.access_token}`,
+      Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify({
       description: transaction.description,
       amount: transaction.amount,
       date: transaction.date,
-<<<<<<< Updated upstream
       tipo: transaction.type,
       categoria_id: transaction.categoriaId,
-=======
-<<<<<<< HEAD
-      user_id: userId,
-      categoria_id: transaction.categoryId ?? null,
       forma_pagamento_id: transaction.paymentMethodId ?? null,
-=======
-      tipo: transaction.type,
-      categoria_id: transaction.categoriaId,
->>>>>>> 778b7a84209ba0dcc2cc285de1f8f48811b00308
->>>>>>> Stashed changes
     }),
   })
 
-  if (!response.ok) {
-    const detail = await response.text()
-    throw new Error(detail || `Falha ao salvar lançamento (${response.status}).`)
-  }
+  if (!response.ok) throw await responseError(response, 'salvar lançamento')
 
   const payload: unknown = await response.json()
   if (typeof payload !== 'object' || payload === null || !('data' in payload)) {
