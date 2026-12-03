@@ -28,9 +28,12 @@ else:
         resolve_transaction_category,
     )
 
-# Aponta explicitamente para o .env na mesma pasta do main.py
-env_path = Path(__file__).resolve().parent / '.env'
-load_dotenv(dotenv_path=env_path, override=True)
+# Resolva o .env relativo ao arquivo, não ao diretório de onde o servidor foi iniciado.
+backend_dir = Path(__file__).resolve().parent
+backend_env_path = backend_dir / ".env"
+project_env_path = backend_dir.parent / ".env"
+env_path = backend_env_path if backend_env_path.is_file() else project_env_path
+load_dotenv(dotenv_path=env_path, override=False)
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
@@ -211,6 +214,7 @@ def home():
 
 GEMINI_API_KEY = (os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY") or "").strip() or None
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
 ai_client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
 class TransacaoTexto(BaseModel):
@@ -326,9 +330,31 @@ def processar_transacao_com_ia(
     except HTTPException:
         raise
     except Exception as e:
-        logging.exception(
-            "Falha na etapa '%s' ao processar transação com Gemini (model=%s).",
-            phase,
-            GEMINI_MODEL,
-        )
+        error_message = str(e)
+        for secret in (
+            GEMINI_API_KEY,
+            os.getenv("GOOGLE_API_KEY"),
+            os.getenv("GEMINI_API_KEY"),
+            SUPABASE_KEY,
+        ):
+            if secret:
+                error_message = error_message.replace(secret, "[REDACTED]")
+
+        if APP_ENV != "production":
+            logging.error(
+                "Falha na etapa '%s' ao processar transação com Gemini "
+                "(model=%s, exception=%s: %s).",
+                phase,
+                GEMINI_MODEL,
+                type(e).__name__,
+                error_message,
+            )
+        else:
+            logging.error(
+                "Falha na etapa '%s' ao processar transação com Gemini "
+                "(model=%s, exception=%s).",
+                phase,
+                GEMINI_MODEL,
+                type(e).__name__,
+            )
         raise HTTPException(status_code=502, detail="Não foi possível interpretar a transação com a IA.") from e
