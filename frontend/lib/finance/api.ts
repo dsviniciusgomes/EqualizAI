@@ -198,3 +198,39 @@ export async function createLancamento(transaction: NewTransaction) {
   }
   return String(row.id)
 }
+
+export async function updateLancamento(id: string, transaction: NewTransaction) {
+  const accessToken = await getAccessToken()
+  const response = await fetch(getApiUrl(`/lancamentos/${encodeURIComponent(id)}`), {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({
+      description: transaction.description,
+      amount: transaction.amount,
+      date: transaction.date,
+      tipo: transaction.type,
+      categoria_id: transaction.categoriaId,
+      forma_pagamento_id: transaction.paymentMethodId ?? null,
+    }),
+  })
+
+  if (!response.ok) throw await responseError(response, 'atualizar lançamento')
+
+  const payload: unknown = await response.json()
+  if (typeof payload !== 'object' || payload === null || !('data' in payload)) {
+    throw new Error('A API não confirmou a atualização do lançamento.')
+  }
+  const rows = payload.data
+  const row = Array.isArray(rows) ? rows[0] : rows
+  if (
+    typeof row !== 'object' ||
+    row === null ||
+    !('id' in row) ||
+    String(row.id) !== id
+  ) {
+    throw new Error('A API não confirmou a atualização deste lançamento.')
+  }
+}

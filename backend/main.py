@@ -64,7 +64,7 @@ app.add_middleware(
     allow_origins=frontend_origins,
     allow_origin_regex=r"https://([a-z0-9-]+\.)*vercel\.app",
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -78,6 +78,23 @@ class LancamentoCreate(BaseModel):
     favorecido_id: Optional[int] = None
     banco_id: Optional[int] = None
     forma_pagamento_id: Optional[int] = None
+
+class LancamentoUpdate(BaseModel):
+    description: str = Field(min_length=1)
+    amount: float = Field(gt=0)
+    date: str = Field(min_length=1)
+    tipo: Literal["receita", "despesa"]
+    categoria_id: int = Field(gt=0)
+    forma_pagamento_id: Optional[int] = None
+
+    @field_validator("date")
+    @classmethod
+    def validate_date(cls, value: str):
+        try:
+            Date.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError("Informe uma data válida.") from exc
+        return value
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -204,6 +221,53 @@ def create_lancamento(
     except Exception as e:
         logging.exception("Falha ao inserir lançamento para o usuário autenticado.")
         raise HTTPException(status_code=500, detail="Não foi possível salvar o lançamento.") from e
+
+@app.patch("/lancamentos/{lancamento_id}")
+def update_lancamento(
+    lancamento_id: str,
+    lancamento: LancamentoUpdate,
+    authenticated: tuple = Depends(get_approved_authenticated_user),
+):
+    user, access_token = authenticated
+    description = lancamento.description.strip()
+    if not description:
+        raise HTTPException(status_code=422, detail="Informe uma descrição.")
+
+    categories = get_user_categories(access_token, user.id)
+    expected_category_type = category_type_for_transaction(lancamento.tipo)
+    if not any(
+        category.get("id") == lancamento.categoria_id
+        and category.get("type") == expected_category_type
+        for category in categories
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="A categoria selecionada não pertence ao seu usuário ou não corresponde ao tipo do lançamento.",
+        )
+
+    data = lancamento.model_dump()
+    data["description"] = description
+    try:
+        response = (
+            get_user_supabase_client(access_token)
+            .table("lancamento")
+            .update(data)
+            .eq("id", lancamento_id)
+            .eq("user_id", user.id)
+            .select("id")
+            .execute()
+        )
+        if not response.data:
+            raise HTTPException(
+                status_code=404,
+                detail="Lançamento não encontrado ou sem permissão para edição.",
+            )
+        return {"message": "Lançamento atualizado com sucesso!", "data": response.data}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.exception("Falha ao atualizar lançamento do usuário autenticado.")
+        raise HTTPException(status_code=500, detail="Não foi possível atualizar o lançamento.") from exc
 
 @app.get("/")
 def home():

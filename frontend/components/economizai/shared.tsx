@@ -9,6 +9,7 @@ import {
   HeartPulse,
   Home,
   Package,
+  PencilLine,
   Popcorn,
   Repeat,
   ShoppingBag,
@@ -67,10 +68,12 @@ export function Amount({ value, type, className }: { value: number; type: Transa
 
 export function TransactionRow({
   tx,
+  onEdit,
   onRemove,
   removing = false,
 }: {
   tx: Transaction
+  onEdit?: (tx: Transaction) => void
   onRemove?: (id: string) => void
   removing?: boolean
 }) {
@@ -95,16 +98,30 @@ export function TransactionRow({
         <Amount value={tx.amount} type={tx.type} className="text-sm" />
         <span className="text-xs text-muted-foreground">{formatDay(tx.date)}</span>
       </div>
-      {onRemove && (
-        <button
-          type="button"
-          onClick={() => onRemove(tx.id)}
-          disabled={removing}
-          aria-label={`Remover ${tx.description}`}
-          className="flex size-8 items-center justify-center rounded-lg text-muted-foreground opacity-0 transition-all hover:bg-danger-soft hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-wait disabled:opacity-50"
-        >
-          <Trash2 className="size-4" />
-        </button>
+      {(onEdit || onRemove) && (
+        <div className="flex items-center gap-1">
+          {onEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(tx)}
+              aria-label={`Editar ${tx.description}`}
+              className="flex size-8 items-center justify-center rounded-lg text-muted-foreground opacity-0 transition-all hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+            >
+              <PencilLine className="size-4" aria-hidden="true" />
+            </button>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              onClick={() => onRemove(tx.id)}
+              disabled={removing}
+              aria-label={`Remover ${tx.description}`}
+              className="flex size-8 items-center justify-center rounded-lg text-muted-foreground opacity-0 transition-all hover:bg-danger-soft hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-wait disabled:opacity-50"
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       )}
     </li>
   )

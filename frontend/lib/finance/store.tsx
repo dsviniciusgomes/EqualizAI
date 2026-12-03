@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Session } from '@supabase/supabase-js'
 import { getSupabaseClient } from '@/lib/supabase'
 import { buildSeed } from './seed'
-import { createLancamento, mapCategoryNames, mapLancamento } from './api'
+import { createLancamento, mapCategoryNames, mapLancamento, updateLancamento } from './api'
 import type { CreditCard, FutureEntry, InstallmentPurchase, NewTransaction, Transaction, UserProfile } from './types'
 
 export type ViewId = 'dashboard' | 'lancamentos' | 'categorias' | 'perfil'
@@ -25,6 +25,7 @@ interface FinanceState {
   signOut: () => Promise<void>
   updateUser: (data: Partial<UserProfile>) => void
   addTransaction: (tx: NewTransaction) => Promise<Transaction>
+  updateTransaction: (id: string, tx: NewTransaction) => Promise<void>
   removeTransaction: (id: string) => Promise<void>
 }
 
@@ -189,6 +190,13 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     return created
   }, [])
 
+  const updateTransaction = useCallback(async (id: string, tx: NewTransaction) => {
+    await updateLancamento(id, tx)
+    setTransactions((prev) =>
+      prev.map((transaction) => (transaction.id === id ? { ...tx, id } : transaction)),
+    )
+  }, [])
+
   const removeTransaction = useCallback(async (id: string) => {
     const { data, error } = await getSupabaseClient()
       .from('lancamento')
@@ -219,6 +227,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       signOut,
       updateUser,
       addTransaction,
+      updateTransaction,
       removeTransaction,
     }),
     [
@@ -234,6 +243,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       signOut,
       updateUser,
       addTransaction,
+      updateTransaction,
       removeTransaction,
     ],
   )
