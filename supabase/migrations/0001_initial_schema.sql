@@ -197,28 +197,25 @@ CREATE POLICY lancamento_delete_owner ON public.lancamento
     FOR DELETE TO authenticated
     USING (user_id = (SELECT auth.uid()));
 
-CREATE OR REPLACE FUNCTION public.handle_new_user()
+CREATE OR REPLACE FUNCTION public.handle_new_user_profile()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-    INSERT INTO public.usuario_perfil (id, nome, email)
-    VALUES (
-        NEW.id,
-        NEW.raw_user_meta_data ->> 'full_name',
-        NEW.email
-    )
-    ON CONFLICT (id) DO NOTHING;
-    RETURN NEW;
+  INSERT INTO public.usuario_perfil (id, email, status)
+  VALUES (NEW.id, NEW.email, 'pendente')
+  ON CONFLICT (id) DO NOTHING;
+  RETURN NEW;
 END;
 $$;
 
-DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
-CREATE TRIGGER on_auth_user_created
-    AFTER INSERT ON auth.users
-    FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+DROP TRIGGER IF EXISTS on_auth_user_created_profile ON auth.users;
+CREATE TRIGGER on_auth_user_created_profile
+  AFTER INSERT ON auth.users
+  FOR EACH ROW
+  EXECUTE FUNCTION public.handle_new_user_profile();
 
 GRANT SELECT ON public.forma_pagamento, public.usuario_perfil TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE
