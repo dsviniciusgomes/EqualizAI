@@ -18,9 +18,9 @@ Este projeto foi desenvolvido para gerenciar receitas, despesas e fluxo financei
 
 ## Integração com a API de IA
 
-O front-end é uma aplicação Next.js. Configure `NEXT_PUBLIC_API_URL` como a URL base do FastAPI (por exemplo, `http://localhost:8000` no desenvolvimento e a URL publicada do backend na Vercel). A URL pode terminar em `/`; a aplicação normaliza essa barra antes de chamar `/ia/processar-transacao`.
+O front-end é uma aplicação Next.js. Configure `NEXT_PUBLIC_API_URL` como a URL base do FastAPI (por exemplo, `http://localhost:8000` no desenvolvimento e a URL publicada do backend no Render). Em desenvolvimento local, o front-end usa `http://localhost:8000` como fallback; nos demais ambientes a variável deve estar configurada. A URL pode terminar em `/`; a aplicação normaliza essa barra antes de chamar `/ia/processar-transacao`.
 
-No backend, `FRONTEND_ORIGINS` aceita uma lista de origens separadas por vírgula. Por padrão, são permitidos `localhost` e `127.0.0.1` nas portas 3000 e 5173, além de origens HTTPS de projetos `vercel.app`. Inclua o domínio de produção personalizado em `FRONTEND_ORIGINS`.
+No backend, `CORS_ORIGINS` aceita uma lista de origens separadas por vírgula. `http://localhost:3000` é sempre permitido; `localhost` e `127.0.0.1` nas portas 3000 e 5173 também são permitidos por padrão. Previews HTTPS em `*.vercel.app` são permitidos automaticamente. Inclua a origem de produção personalizada em `CORS_ORIGINS`.
 
 Configure `GOOGLE_API_KEY` ou `GEMINI_API_KEY` no ambiente do backend para autenticar a integração Gemini; se ambas estiverem definidas, `GOOGLE_API_KEY` tem precedência. O modelo padrão é `gemini-3.8-flash`, que pode ser alterado por `GEMINI_MODEL`.
 
@@ -41,6 +41,16 @@ Configure estas variáveis no ambiente de execução do Next.js:
 O frontend usa as variáveis do Supabase para autenticar o usuário e envia as chamadas protegidas à API configurada, incluindo `/lancamentos` e `/ia/processar-transacao`, com o token da sessão no cabeçalho `Authorization: Bearer`.
 
 Após login ou restauração da sessão, o frontend verifica `usuario_perfil.status`; somente contas com status `aprovado` acessam o painel.
+
+---
+
+## 🚦 Fluxo `dev` → `main` e ambientes
+
+1. Desenvolva e valide alterações na branch `dev`, conectada aos ambientes de teste/homologação.
+2. Abra um Pull Request de `dev` para `main`; revise e valide antes do merge.
+3. O merge em `main` publica em produção. Não faça alterações de produção diretamente em `main`.
+
+Mantenha projetos Supabase separados para `dev` e `main` e use sempre as credenciais do ambiente correspondente. Configure as variáveis da aplicação na Vercel (Preview/Development para `dev`, Production para `main`) e no Render (serviço de homologação para `dev`, serviço de produção para `main`). O `NEXT_PUBLIC_API_URL` de cada ambiente deve apontar para o backend correspondente. Migrações do Supabase são aplicadas manualmente: siga [supabase/migrations/README.md](./supabase/migrations/README.md) para aplicá-las primeiro em `dev` e, após o merge, em produção.
 
 ---
 
