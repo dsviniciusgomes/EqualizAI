@@ -251,7 +251,7 @@ VALUES
     ('Investimentos', 'income', true, NULL),
     ('Reembolso', 'income', true, NULL),
     ('Outros', 'income', true, NULL)
-ON CONFLICT DO NOTHING;
+ON CONFLICT DO NOTHING
 
 -- 1. Acesso ao schema public
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
