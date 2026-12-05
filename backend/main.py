@@ -50,19 +50,22 @@ app = FastAPI(
     version="1.0.0"
 )
 
-frontend_origins = [
+default_cors_origins = {
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+}
+configured_cors_origins = {
     origin.strip().rstrip("/")
-    for origin in os.getenv(
-        "FRONTEND_ORIGINS",
-        "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173",
-    ).split(",")
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
     if origin.strip()
-]
+}
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=frontend_origins,
-    allow_origin_regex=r"https://([a-z0-9-]+\.)*vercel\.app",
+    allow_origins=sorted(default_cors_origins | configured_cors_origins),
+    allow_origin_regex=r"^https://(?:[a-z0-9-]+\.)*vercel\.app$",
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
@@ -72,7 +75,7 @@ app.add_middleware(
 class LancamentoCreate(BaseModel):
     description: Optional[str] = None
     amount: float = Field(gt=0)
-    date: Optional[str] = "CURRENT_DATE"
+    date: Optional[str] = None
     tipo: Literal["receita", "despesa"]
     categoria_id: int = Field(gt=0)
     favorecido_id: Optional[int] = None

@@ -84,100 +84,103 @@ export function AuthScreen({ initialError = '' }: { initialError?: string }) {
         />
       </aside>
 
-      <section className="flex items-center justify-center px-5 py-12 sm:px-8">
-        <div className="w-full max-w-[400px] animate-in fade-in slide-in-from-bottom-2 duration-500">
-          <div className="mb-10 lg:hidden">
-            <Logo />
-          </div>
-          <h2 className="text-2xl font-semibold tracking-tight">
-            {mode === 'entrar' ? 'Bem-vindo de volta' : 'Crie sua conta'}
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {mode === 'entrar'
-              ? 'Entre no EqualizAI e acompanhe suas finanças com clareza.'
-              : 'Comece a equilibrar suas finanças em menos de um minuto.'}
-          </p>
-
-          <div className="mt-8">
-            <Segmented
-              label="Modo de acesso"
-              value={mode}
-              onChange={(v) => {
-                setMode(v)
-                setError('')
-                setNotice('')
-              }}
-              options={[
-                { value: 'entrar', label: 'Entrar' },
-                { value: 'cadastro', label: 'Criar conta' },
-              ]}
-            />
-          </div>
-
-          <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-5" noValidate>
-            {mode === 'cadastro' && (
-              <Field label="Nome completo" htmlFor="name">
-                <TextInput id="name" name="name" autoComplete="name" placeholder="Ana Souza" />
-              </Field>
-            )}
-            <Field label="E-mail" htmlFor="email">
-              <TextInput id="email" name="email" type="email" autoComplete="email" placeholder="voce@email.com" />
-            </Field>
-            <Field label="Senha" htmlFor="password">
-              <div className="relative">
-                <TextInput
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={mode === 'entrar' ? 'current-password' : 'new-password'}
-                  placeholder="Mínimo de 6 caracteres"
-                  className="pr-11"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                >
-                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-              </div>
-            </Field>
-
-            {mode === 'entrar' && (
-              <div className="-mt-1 flex justify-end">
-                <button type="button" className="text-[13px] font-medium text-primary hover:underline">
-                  Esqueceu a senha?
-                </button>
-              </div>
-            )}
-
-            <p role="alert" aria-live="polite" className="min-h-5 text-[13px] text-destructive">
-              {error}
+      <section className="flex min-h-dvh flex-col px-5 py-12 sm:px-8">
+        <div className="flex flex-1 items-center justify-center">
+          <div className="w-full max-w-[400px] animate-in fade-in slide-in-from-bottom-2 duration-500">
+            <div className="mb-10 lg:hidden">
+              <Logo />
+            </div>
+            <h2 className="text-2xl font-semibold tracking-tight">
+              {mode === 'entrar' ? 'Bem-vindo de volta' : 'Crie sua conta'}
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              {mode === 'entrar'
+                ? 'Entre no EqualizAI e acompanhe suas finanças com clareza.'
+                : 'Comece a equilibrar suas finanças em menos de um minuto.'}
             </p>
-            {notice && (
-              <p role="status" aria-live="polite" className="-mt-4 text-[13px] text-primary">
-                {notice}
+
+            <div className="mt-8">
+              <Segmented
+                label="Modo de acesso"
+                value={mode}
+                onChange={(v) => {
+                  setMode(v)
+                  setError('')
+                  setNotice('')
+                }}
+                options={[
+                  { value: 'entrar', label: 'Entrar' },
+                  { value: 'cadastro', label: 'Criar conta' },
+                ]}
+              />
+            </div>
+
+            <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-5" noValidate>
+              {mode === 'cadastro' && (
+                <Field label="Nome completo" htmlFor="name">
+                  <TextInput id="name" name="name" autoComplete="name" placeholder="Ana Souza" />
+                </Field>
+              )}
+              <Field label="E-mail" htmlFor="email">
+                <TextInput id="email" name="email" type="email" autoComplete="email" placeholder="voce@email.com" />
+              </Field>
+              <Field label="Senha" htmlFor="password">
+                <div className="relative">
+                  <TextInput
+                    id="password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={mode === 'entrar' ? 'current-password' : 'new-password'}
+                    placeholder="Mínimo de 6 caracteres"
+                    className="pr-11"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </Field>
+
+              {mode === 'entrar' && (
+                <div className="-mt-1 flex justify-end">
+                  <button type="button" className="text-[13px] font-medium text-primary hover:underline">
+                    Esqueceu a senha?
+                  </button>
+                </div>
+              )}
+
+              <p role="alert" aria-live="polite" className="min-h-5 text-[13px] text-destructive">
+                {error}
               </p>
-            )}
+              {notice && (
+                <p role="status" aria-live="polite" className="-mt-4 text-[13px] text-primary">
+                  {notice}
+                </p>
+              )}
 
-            <Button type="submit" disabled={loading} className="-mt-3 h-11 rounded-xl text-sm font-medium">
-              {loading ? 'Carregando…' : mode === 'entrar' ? 'Entrar' : 'Criar conta'}
-              {!loading && <ArrowRight className="size-4" aria-hidden="true" />}
-            </Button>
-          </form>
+              <Button type="submit" disabled={loading} className="-mt-3 h-11 rounded-xl text-sm font-medium">
+                {loading ? 'Carregando…' : mode === 'entrar' ? 'Entrar' : 'Criar conta'}
+                {!loading && <ArrowRight className="size-4" aria-hidden="true" />}
+              </Button>
+            </form>
 
-          <p className="mt-8 text-center text-[13px] text-muted-foreground">
-            {mode === 'entrar' ? 'Ainda não tem conta? ' : 'Já possui uma conta? '}
-            <button
-              type="button"
-              onClick={() => setMode(mode === 'entrar' ? 'cadastro' : 'entrar')}
-              className="font-medium text-primary hover:underline"
-            >
-              {mode === 'entrar' ? 'Criar conta' : 'Entrar'}
-            </button>
-          </p>
+            <p className="mt-8 text-center text-[13px] text-muted-foreground">
+              {mode === 'entrar' ? 'Ainda não tem conta? ' : 'Já possui uma conta? '}
+              <button
+                type="button"
+                onClick={() => setMode(mode === 'entrar' ? 'cadastro' : 'entrar')}
+                className="font-medium text-primary hover:underline"
+              >
+                {mode === 'entrar' ? 'Criar conta' : 'Entrar'}
+              </button>
+            </p>
+          </div>
         </div>
+        <p className="pt-4 text-center text-xs text-muted-foreground/70">v0.1.0</p>
       </section>
     </main>
   )
