@@ -2,23 +2,14 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { PencilLine, Plus, Trash2, X } from 'lucide-react'
-import { getSupabaseClient } from '@/lib/supabase'
-import type { Category, CategoryType } from '@/lib/finance/types'
+import {
+  deleteManagedCategory,
+  loadManagedCategories,
+  saveManagedCategory,
+} from '@/services/finance-data'
+import type { Category, CategoryType } from '@/types/finance'
 import { Button } from '@/components/ui/button'
 import { Badge, Field, PageHeader, Panel, PanelHeader, SelectInput, TextInput } from '../primitives'
-
-function parseCategory(row: { id: unknown; name: unknown; type: unknown; is_system: unknown }): Category {
-  const id = Number(row.id)
-  if (
-    !Number.isSafeInteger(id) ||
-    typeof row.name !== 'string' ||
-    (row.type !== 'income' && row.type !== 'expense') ||
-    typeof row.is_system !== 'boolean'
-  ) {
-    throw new Error('Uma categoria cadastrada contém dados inválidos.')
-  }
-  return { id, name: row.name, type: row.type, is_system: row.is_system }
-}
 
 function normalizedName(name: string) {
   return name.trim().normalize('NFKC').toLocaleLowerCase('pt-BR')
@@ -41,21 +32,9 @@ export function CategoriesView() {
 
     async function loadCategories() {
       try {
-        const supabase = getSupabaseClient()
-        const { data: userData, error: userError } = await supabase.auth.getUser()
-        if (userError) throw userError
-        if (!userData.user) throw new Error('Sua sessão expirou. Entre novamente para carregar as categorias.')
-
-        const { data, error: queryError } = await supabase
-          .from('categoria')
-          .select('id, name, type, is_system')
-          .order('is_system', { ascending: false })
-          .order('name', { ascending: true })
-        if (queryError) throw queryError
-
-        const rows = (data ?? []).map((row) => parseCategory(row))
+        const { userId: loadedUserId, categories: rows } = await loadManagedCategories()
         if (!active) return
-        setUserId(userData.user.id)
+        setUserId(loadedUserId)
         setCategories(rows)
       } catch (loadError) {
         console.error('Falha ao carregar categorias do usuário:', loadError)
@@ -109,34 +88,21 @@ export function CategoriesView() {
 
     setSaving(true)
     try {
-      const supabase = getSupabaseClient()
+      const savedCategory = await saveManagedCategory(
+        userId,
+        trimmedName,
+        type,
+        editing?.id,
+      )
       if (editing) {
-        const { data, error: updateError } = await supabase
-          .from('categoria')
-          .update({ name: trimmedName, type })
-          .eq('id', editing.id)
-          .eq('user_id', userId)
-          .eq('is_system', false)
-          .select('id, name, type, is_system')
-          .maybeSingle()
-        if (updateError) throw updateError
-        if (!data) throw new Error('Categoria não encontrada ou sem permissão para edição.')
-
-        const updated = parseCategory(data)
+        const updated = savedCategory
         setCategories((current) =>
           current.map((category) => (category.id === updated.id ? updated : category))
             .sort((a, b) => Number(b.is_system) - Number(a.is_system) || a.name.localeCompare(b.name, 'pt-BR')),
         )
         setSuccess('Categoria atualizada.')
       } else {
-        const { data, error: insertError } = await supabase
-          .from('categoria')
-          .insert({ name: trimmedName, type, user_id: userId, is_system: false })
-          .select('id, name, type, is_system')
-          .single()
-        if (insertError) throw insertError
-
-        const created = parseCategory(data)
+        const created = savedCategory
         setCategories((current) =>
           [...current, created].sort(
             (a, b) => Number(b.is_system) - Number(a.is_system) || a.name.localeCompare(b.name, 'pt-BR'),
@@ -159,16 +125,7 @@ export function CategoriesView() {
     setError('')
     setSuccess('')
     try {
-      const { data, error: deleteError } = await getSupabaseClient()
-        .from('categoria')
-        .delete()
-        .eq('id', category.id)
-        .eq('user_id', userId)
-        .eq('is_system', false)
-        .select('id')
-        .maybeSingle()
-      if (deleteError) throw deleteError
-      if (!data) throw new Error('Categoria não encontrada ou sem permissão para exclusão.')
+      await deleteManagedCategory(category.id, userId)
       setCategories((current) => current.filter((item) => item.id !== category.id))
       setSuccess('Categoria excluída.')
     } catch (deleteError) {

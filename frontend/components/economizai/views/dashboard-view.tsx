@@ -2,21 +2,17 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownCircle, ArrowRight, ArrowUpCircle, PiggyBank, Plus } from 'lucide-react'
-import { getSupabaseClient } from '@/lib/supabase'
 import { useFinance } from '@/lib/finance/store'
 import { expensesByCategory, lastMonthsComparison } from '@/lib/finance/selectors'
 import { longMonth, monthKey, parseISODate, toISODate } from '@/lib/finance/format'
+import { loadBankAccountSummary } from '@/services/finance-data'
+import type { BankAccountSummary } from '@/types/finance'
 import { Button } from '@/components/ui/button'
 import { Field, PageHeader, Panel, PanelHeader, Segmented, TextInput } from '../primitives'
 import { StatCard, TransactionRow } from '../shared'
 import { CategoryDonut, IncomeExpenseBars } from '../charts'
 
 type PeriodMode = 'month' | 'range'
-
-interface DashboardData {
-  openingBalance: number
-  accountCount: number
-}
 
 function getMonthRange(month: string) {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month)
@@ -33,15 +29,13 @@ function getMonthRange(month: string) {
 
 export function DashboardView() {
   const { user, setView, today, transactions, transactionsLoading, transactionsError } = useFinance()
-  const [data, setData] = useState<DashboardData>({ openingBalance: 0, accountCount: 0 })
+  const [data, setData] = useState<BankAccountSummary>({ openingBalance: 0, accountCount: 0 })
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [periodMode, setPeriodMode] = useState<PeriodMode>('month')
   const [selectedMonth, setSelectedMonth] = useState(() => monthKey(today))
   const [startDate, setStartDate] = useState(() => `${monthKey(today)}-01`)
   const [endDate, setEndDate] = useState(() => toISODate(today))
-  const supabase = useMemo(() => getSupabaseClient(), [])
-
   useEffect(() => {
     let active = true
 
@@ -50,28 +44,8 @@ export function DashboardView() {
       setLoadError('')
 
       try {
-        const { data: sessionData, error: sessionError } = await supabase.auth.getSession()
-        if (sessionError) throw sessionError
-        const userId = sessionData.session?.user.id
-        if (!userId) throw new Error('Não há uma sessão autenticada.')
-
-        const { data: accounts, error: accountError } = await supabase
-          .from('conta_bancaria')
-          .select('saldo_inicial')
-          .eq('user_id', userId)
-        if (accountError) throw accountError
-
-        const openingBalance = (accounts ?? []).reduce((total, account) => {
-          const balance = Number(account.saldo_inicial ?? 0)
-          if (!Number.isFinite(balance)) {
-            throw new Error('A tabela conta_bancaria contém um saldo inicial inválido.')
-          }
-          return total + balance
-        }, 0)
-
-        if (active) {
-          setData({ openingBalance, accountCount: accounts?.length ?? 0 })
-        }
+        const summary = await loadBankAccountSummary()
+        if (active) setData(summary)
       } catch (error) {
         console.error('Falha ao carregar os dados do Dashboard:', error)
         if (active) setLoadError('Não foi possível carregar seus dados financeiros. Tente novamente mais tarde.')
@@ -84,7 +58,7 @@ export function DashboardView() {
     return () => {
       active = false
     }
-  }, [supabase])
+  }, [])
 
   const selectedRange = useMemo(() => {
     if (periodMode === 'month') {

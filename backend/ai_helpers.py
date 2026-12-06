@@ -42,6 +42,10 @@ def normalize_category_id(value: Any) -> int | None:
     return None
 
 
+def category_type_for_transaction(tipo: str) -> str:
+    return "income" if tipo == "receita" else "expense"
+
+
 def resolve_transaction_category(
     categories: list[dict[str, Any]],
     expected_type: str,

@@ -4,13 +4,14 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Check, PencilLine } from 'lucide-react'
 import { useFinance } from '@/lib/finance/store'
 import { toISODate } from '@/lib/finance/format'
-import { loadEntryOptions, type EntryOptions } from '@/lib/finance/entry-options'
+import { loadEntryOptions } from '@/services/finance-options'
 import {
   PAYMENT_METHODS,
   type Category,
+  type EntryOptions,
   type PaymentMethod,
   type TxType,
-} from '@/lib/finance/types'
+} from '@/types/finance'
 import { Button } from '@/components/ui/button'
 import { Field, Panel, PanelHeader, Segmented, SelectInput, TextInput } from './primitives'
 

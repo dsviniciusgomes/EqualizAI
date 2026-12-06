@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import { Check, LogOut } from 'lucide-react'
 import { useFinance } from '@/lib/finance/store'
-import type { UserProfile } from '@/lib/finance/types'
+import type { UserProfile } from '@/types/finance'
 import { Button } from '@/components/ui/button'
 import { Field, PageHeader, Panel, PanelHeader, SelectInput, TextInput, Toggle } from '../primitives'
 

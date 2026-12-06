@@ -5,7 +5,7 @@ import { CalendarDays, Layers, Wifi } from 'lucide-react'
 import { useFinance } from '@/lib/finance/store'
 import { cardInvoice, installmentValue, installmentsDueIn } from '@/lib/finance/selectors'
 import { formatBRL, shortMonth } from '@/lib/finance/format'
-import type { CreditCard } from '@/lib/finance/types'
+import type { CreditCard } from '@/types/finance'
 import { cn } from '@/lib/utils'
 import { PageHeader, Panel, PanelHeader, ProgressBar } from '../primitives'
 

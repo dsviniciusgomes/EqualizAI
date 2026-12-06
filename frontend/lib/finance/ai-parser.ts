@@ -1,5 +1,6 @@
 import { toISODate } from './format'
-import type { PaymentMethod, Transaction, TxType } from './types'
+import type { ParsedEntry } from '@/types/ai'
+import type { PaymentMethod, TxType } from '@/types/finance'
 
 const CATEGORY_KEYWORDS: [string, string, string[]][] = [
   ['Mercado', 'Mercado', ['mercado', 'supermercado', 'hortifruti', 'feira', 'atacadão', 'atacadao']],
@@ -21,10 +22,6 @@ const INCOME_KEYWORDS: [string, string[]][] = [
 ]
 
 const INCOME_VERBS = ['recebi', 'ganhei', 'entrou', 'caiu', 'receita', 'vendi', 'me pagou', 'me pagaram']
-
-export interface ParsedEntry extends Omit<Transaction, 'id' | 'source'> {
-  confidence: number
-}
 
 function detectAmount(text: string) {
   const match = text.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?:[,.](\d{1,2}))?\s*(?:reais|real|conto|contos|pila)?/i)
