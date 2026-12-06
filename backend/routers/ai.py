@@ -4,14 +4,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..ai_helpers import category_type_for_transaction, resolve_transaction_category
-from ..core.config import settings
-from ..core.security import (
+from ai_helpers import category_type_for_transaction, resolve_transaction_category
+from core.config import settings
+from core.security import (
     get_approved_authenticated_user,
     get_user_categories,
 )
-from ..schemas.ai import TransacaoTexto
-from ..services.ai_parser import AIParserError, ai_client, parse_transaction_text
+from schemas.ai import TransacaoTexto
+from services.ai_parser import AIParserError, ai_client, parse_transaction_text
 
 
 router = APIRouter(tags=["ia"])

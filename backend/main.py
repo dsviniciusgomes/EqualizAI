@@ -1,10 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from .core.config import settings
-from .routers.ai import router as ai_router
-from .routers.health import router as health_router
-from .routers.lancamentos import router as lancamentos_router
+from core.config import settings
+from routers.ai import router as ai_router
+from routers.health import router as health_router
+from routers.lancamentos import router as lancamentos_router
 
 
 app = FastAPI(

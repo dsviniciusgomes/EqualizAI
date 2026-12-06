@@ -3,13 +3,13 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ..ai_helpers import category_type_for_transaction
-from ..core.security import (
+from ai_helpers import category_type_for_transaction
+from core.security import (
     get_approved_authenticated_user,
     get_user_categories,
     get_user_supabase_client,
 )
-from ..schemas.lancamento import LancamentoCreate, LancamentoUpdate
+from schemas.lancamento import LancamentoCreate, LancamentoUpdate
 
 
 router = APIRouter(tags=["lancamentos"])

@@ -5,8 +5,8 @@ from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from supabase import Client, create_client
 
-from ..ai_helpers import filter_user_categories
-from .config import settings
+from ai_helpers import filter_user_categories
+from core.config import settings
 
 
 supabase: Client = create_client(settings.supabase_url, settings.supabase_key)

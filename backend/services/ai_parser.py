@@ -5,9 +5,9 @@ from typing import Any
 from google import genai
 from google.genai import types
 
-from ..ai_helpers import parse_gemini_json
-from ..core.config import settings
-from ..schemas.ai import ExtracaoTransacao
+from ai_helpers import parse_gemini_json
+from core.config import settings
+from schemas.ai import ExtracaoTransacao
 
 
 ai_client = (

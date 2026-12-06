@@ -3,7 +3,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from ..ai_helpers import normalize_category_id
+from ai_helpers import normalize_category_id
 
 
 class TransacaoTexto(BaseModel):
