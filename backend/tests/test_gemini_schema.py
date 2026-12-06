@@ -15,7 +15,7 @@ with patch.dict(
         "GEMINI_API_KEY": "",
     },
 ):
-    from backend.main import ExtracaoTransacao
+    from backend.schemas.ai import ExtracaoTransacao
 
 
 class GeminiSchemaTests(unittest.TestCase):
