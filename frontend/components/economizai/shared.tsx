@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatBRL, formatDay } from '@/lib/finance/format'
-import type { Transaction } from '@/lib/finance/types'
+import type { Transaction } from '@/types/finance'
 import { Badge, Panel } from './primitives'
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {

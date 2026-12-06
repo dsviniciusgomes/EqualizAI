@@ -1,5 +1,5 @@
 import { isSameMonth, monthKey, parseISODate, shortMonth } from './format'
-import type { CreditCard, FutureEntry, InstallmentPurchase, Transaction } from './types'
+import type { CreditCard, FutureEntry, InstallmentPurchase, Transaction } from '@/types/finance'
 
 export function monthTotals(transactions: Transaction[], ref: Date) {
   let income = 0

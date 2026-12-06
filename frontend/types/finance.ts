@@ -94,3 +94,17 @@ export interface UserProfile {
   weeklySummary: boolean
   aiAutoCategorize: boolean
 }
+
+export interface EntryOptions {
+  categories: Category[]
+  paymentMethodIds: Partial<Record<PaymentMethod, number>>
+}
+
+export interface BankAccountSummary {
+  openingBalance: number
+  accountCount: number
+}
+
+export interface BankAccount {
+  saldo_inicial: number | null
+}

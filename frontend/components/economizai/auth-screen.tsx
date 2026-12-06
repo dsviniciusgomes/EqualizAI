@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff, Sparkles } from 'lucide-react'
-import { getSupabaseClient } from '@/lib/supabase'
+import { authenticateUser } from '@/services/auth'
 import { Field, Segmented, TextInput } from './primitives'
 import { Logo } from './logo'
 import { Button } from '@/components/ui/button'
@@ -29,11 +29,7 @@ export function AuthScreen({ initialError = '' }: { initialError?: string }) {
     setNotice('')
     setLoading(true)
     try {
-      const auth = getSupabaseClient().auth
-      const result =
-        mode === 'entrar'
-          ? await auth.signInWithPassword({ email, password })
-          : await auth.signUp({ email, password, options: { data: { full_name: name.trim() } } })
+      const result = await authenticateUser(mode, email, password, name)
 
       if (result.error) throw result.error
       if (!result.data.session) {

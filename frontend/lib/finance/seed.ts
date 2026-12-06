@@ -3,7 +3,7 @@ import type {
   CreditCard,
   FutureEntry,
   InstallmentPurchase,
-} from './types'
+} from '@/types/finance'
 
 export function buildSeed(today: Date) {
   const year = today.getFullYear()

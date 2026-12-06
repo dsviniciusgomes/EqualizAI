@@ -2,10 +2,11 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { getSupabaseClient } from '@/lib/supabase'
 import { buildSeed } from './seed'
-import { createLancamento, mapCategoryNames, mapLancamento, updateLancamento } from './api'
-import type { CreditCard, FutureEntry, InstallmentPurchase, NewTransaction, Transaction, UserProfile } from './types'
+import { createLancamento, updateLancamento } from '@/services/backend-api'
+import { loadTransactionsForUser, deleteTransactionById } from '@/services/finance-data'
+import { loadProfileApproval, signOutFromSupabase, subscribeToAuthChanges } from '@/services/auth'
+import type { CreditCard, FutureEntry, InstallmentPurchase, NewTransaction, Transaction, UserProfile } from '@/types/finance'
 
 export type ViewId = 'dashboard' | 'lancamentos' | 'categorias' | 'perfil'
 
@@ -66,7 +67,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
-    const { error } = await getSupabaseClient().auth.signOut()
+    const { error } = await signOutFromSupabase()
     if (error) setAuthError(error.message)
   }, [])
 
@@ -76,8 +77,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     let unsubscribe = () => {}
 
     try {
-      const supabase = getSupabaseClient()
-      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      unsubscribe = subscribeToAuthChanges((event, session) => {
         if (!active) return
 
         const checkId = ++sessionCheck
@@ -100,11 +100,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           void (async () => {
             let denialMessage = 'Sua conta aguarda aprovação do administrador.'
             try {
-              const { data: profile, error } = await supabase
-                .from('usuario_perfil')
-                .select('status')
-                .eq('id', session.user.id)
-                .single()
+              const { data: profile, error } = await loadProfileApproval(session.user.id)
 
               if (error) {
                 if (error.code !== 'PGRST116') {
@@ -116,25 +112,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
                 let loadedTransactions: Transaction[] = []
                 let loadError = ''
                 try {
-                  const [transactionsResult, categoriesResult] = await Promise.all([
-                    supabase
-                      .from('lancamento')
-                      .select('*')
-                      .eq('user_id', session.user.id)
-                      .order('date', { ascending: false }),
-                    supabase
-                      .from('categoria')
-                      .select('id, name')
-                      .order('is_system', { ascending: false })
-                      .order('name', { ascending: true }),
-                  ])
-
-                  if (transactionsResult.error) throw transactionsResult.error
-                  if (categoriesResult.error) throw categoriesResult.error
-                  const categoryNames = mapCategoryNames(categoriesResult.data ?? [])
-                  loadedTransactions = (transactionsResult.data ?? []).map((row) =>
-                    mapLancamento(row as Record<string, unknown>, categoryNames),
-                  )
+                  loadedTransactions = await loadTransactionsForUser(session.user.id)
                 } catch (error) {
                   console.error('Falha ao carregar os lançamentos:', error)
                   loadError = 'Não foi possível carregar seus lançamentos. Tente novamente mais tarde.'
@@ -155,7 +133,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             if (!active || checkId !== sessionCheck) return
             setAuthError(denialMessage)
             try {
-              const { error } = await supabase.auth.signOut()
+              const { error } = await signOutFromSupabase()
               if (error) throw error
             } catch (error) {
               const detail = error instanceof Error ? error.message : 'Erro desconhecido.'
@@ -166,7 +144,6 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           })()
         }, 0)
       })
-      unsubscribe = () => data.subscription.unsubscribe()
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível inicializar a autenticação.')
       setAuthReady(true)
@@ -198,15 +175,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const removeTransaction = useCallback(async (id: string) => {
-    const { data, error } = await getSupabaseClient()
-      .from('lancamento')
-      .delete()
-      .eq('id', id)
-      .select('id')
-      .maybeSingle()
-
-    if (error) throw new Error(error.message)
-    if (!data) throw new Error('Lançamento não encontrado ou sem permissão para exclusão.')
+    await deleteTransactionById(id)
     setTransactions((prev) => prev.filter((transaction) => transaction.id !== id))
   }, [])
 
