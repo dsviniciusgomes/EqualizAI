@@ -1,4 +1,4 @@
-import type { BankAccountSummary, Category, CategoryType, Transaction } from '@/types/finance'
+import type { BankAccountSummary, Category, CategoryType, Favorecido, Transaction } from '@/types/finance'
 import { getSupabaseClient } from '@/services/supabase'
 import { mapCategoryNames, mapLancamento } from '@/services/backend-api'
 
@@ -41,6 +41,29 @@ export async function loadTransactionsForUser(userId: string): Promise<Transacti
   return (transactionsResult.data ?? []).map((row) =>
     mapLancamento(row as Record<string, unknown>, categoryNames),
   )
+}
+
+export async function loadFavorecidosForUser(userId: string): Promise<Favorecido[]> {
+  const { data, error } = await getSupabaseClient()
+    .from('favorecido')
+    .select('id, user_id, nome, created_at')
+    .eq('user_id', userId)
+    .order('nome', { ascending: true })
+
+  if (error) throw error
+  return (data ?? []).map((row) => {
+    const id = Number(row.id)
+    if (
+      !Number.isSafeInteger(id) ||
+      row.user_id !== userId ||
+      typeof row.nome !== 'string' ||
+      !row.nome.trim() ||
+      typeof row.created_at !== 'string'
+    ) {
+      throw new Error('Um favorecido cadastrado contém dados inválidos.')
+    }
+    return { id, user_id: userId, nome: row.nome, created_at: row.created_at }
+  })
 }
 
 export async function deleteTransactionById(id: string) {

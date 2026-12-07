@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from 'react'
 import { Check, Sparkles, X } from 'lucide-react'
-import { PAYMENT_METHODS, type Category, type EntryOptions, type PaymentMethod, type TxType } from '@/types/finance'
+import { PAYMENT_METHODS, type Category, type EntryOptions, type Favorecido, type PaymentMethod, type TxType } from '@/types/finance'
 import type { AiChatMessage, ReviewEntry } from '@/types/ai'
 import { cn } from '@/lib/utils'
 import { Field, Segmented, SelectInput, TextInput } from './primitives'
@@ -14,6 +14,9 @@ function categoryTypeForTransaction(type: TxType): Category['type'] {
 export function AiReviewCard({
   message,
   categories,
+  favorecidos,
+  favorecidosLoading,
+  favorecidosError,
   paymentMethodIds,
   optionsLoading,
   optionsError,
@@ -22,6 +25,9 @@ export function AiReviewCard({
 }: {
   message: Extract<AiChatMessage, { status: 'parsed' }>
   categories: Category[]
+  favorecidos: Favorecido[]
+  favorecidosLoading: boolean
+  favorecidosError: string
   paymentMethodIds: EntryOptions['paymentMethodIds']
   optionsLoading: boolean
   optionsError: string
@@ -35,6 +41,9 @@ export function AiReviewCard({
   const [date, setDate] = useState(entry.date)
   const [categoryId, setCategoryId] = useState(String(entry.categoriaId))
   const [payment, setPayment] = useState<PaymentMethod>(entry.payment)
+  const [favorecidoId, setFavorecidoId] = useState(
+    entry.favorecidoId == null ? '' : String(entry.favorecidoId),
+  )
   const [validationError, setValidationError] = useState('')
   const availableCategories = categories.filter((category) => category.type === categoryTypeForTransaction(type))
   const isPending = state === 'pending'
@@ -67,6 +76,10 @@ export function AiReviewCard({
     if (paymentMethodId === undefined) {
       return setValidationError('A forma de pagamento selecionada não está disponível para salvar.')
     }
+    const selectedFavorecido = favorecidos.find((favorecido) => String(favorecido.id) === favorecidoId)
+    if (favorecidoId && !selectedFavorecido) {
+      return setValidationError('Selecione um favorecido válido ou escolha "Sem favorecido".')
+    }
 
     setValidationError('')
     onSave(message.id, {
@@ -75,6 +88,7 @@ export function AiReviewCard({
       date,
       category: selectedCategory.name,
       categoriaId: selectedCategory.id,
+      favorecidoId: selectedFavorecido?.id ?? null,
       type,
       payment,
       paymentMethodId,
@@ -153,10 +167,29 @@ export function AiReviewCard({
               ))}
             </SelectInput>
           </Field>
+          <Field label="Favorecido (opcional)" htmlFor={`ai-favorecido-${message.id}`}>
+            <SelectInput
+              id={`ai-favorecido-${message.id}`}
+              value={favorecidoId}
+              onChange={(e) => setFavorecidoId(e.target.value)}
+              disabled={favorecidosLoading}
+            >
+              <option value="">Sem favorecido</option>
+              {favorecidos.map((favorecido) => (
+                <option key={favorecido.id} value={favorecido.id}>{favorecido.nome}</option>
+              ))}
+            </SelectInput>
+          </Field>
         </fieldset>
 
         {optionsLoading && <p role="status" className="text-xs text-muted-foreground">Carregando categorias…</p>}
         {optionsError && <p role="alert" className="text-xs text-destructive">{optionsError}</p>}
+        {favorecidosLoading && <p role="status" className="text-xs text-muted-foreground">Carregando favorecidos…</p>}
+        {favorecidosError && (
+          <p role="alert" className="text-xs text-destructive">
+            Não foi possível carregar favorecidos: {favorecidosError}
+          </p>
+        )}
         {validationError && <p role="alert" className="text-xs text-destructive">{validationError}</p>}
         {message.saveError && <p role="alert" className="text-xs text-destructive">{message.saveError}</p>}
 

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useFinance } from '@/lib/finance/store'
 import { loadEntryOptions } from '@/services/finance-options'
 import { PAYMENT_METHODS, type Category, type EntryOptions, type NewTransaction, type PaymentMethod, type Transaction, type TxType } from '@/types/finance'
 import { Field, Segmented, SelectInput, TextInput } from './primitives'
@@ -20,6 +21,7 @@ export function EditTransactionDialog({
   onClose: () => void
   onSaved: (id: string, updated: NewTransaction) => Promise<void>
 }) {
+  const { favorecidos, favorecidosLoading, favorecidosError } = useFinance()
   const [type, setType] = useState<TxType>(transaction.type)
   const [description, setDescription] = useState(transaction.description)
   const [amount, setAmount] = useState(transaction.amount.toFixed(2).replace('.', ','))
@@ -28,6 +30,9 @@ export function EditTransactionDialog({
     transaction.categoriaId === undefined ? '' : String(transaction.categoriaId),
   )
   const [payment, setPayment] = useState<PaymentMethod>(transaction.payment)
+  const [favorecidoId, setFavorecidoId] = useState(
+    transaction.favorecidoId == null ? '' : String(transaction.favorecidoId),
+  )
   const [options, setOptions] = useState<EntryOptions>({ categories: [], paymentMethodIds: {} })
   const [optionsLoading, setOptionsLoading] = useState(true)
   const [optionsError, setOptionsError] = useState('')
@@ -78,6 +83,17 @@ export function EditTransactionDialog({
   }, [availablePaymentMethods, optionsLoading, payment])
 
   useEffect(() => {
+    if (
+      !favorecidosLoading &&
+      !favorecidosError &&
+      favorecidoId &&
+      !favorecidos.some((favorecido) => String(favorecido.id) === favorecidoId)
+    ) {
+      setFavorecidoId('')
+    }
+  }, [favorecidoId, favorecidos, favorecidosError, favorecidosLoading])
+
+  useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && !saving) onClose()
     }
@@ -108,6 +124,10 @@ export function EditTransactionDialog({
 
     const paymentMethodId = options.paymentMethodIds[payment]
     if (paymentMethodId === undefined) return setError('Selecione uma forma de pagamento disponível.')
+    const selectedFavorecido = favorecidos.find((favorecido) => String(favorecido.id) === favorecidoId)
+    if (favorecidoId && !selectedFavorecido) {
+      return setError('Selecione um favorecido válido ou escolha "Sem favorecido".')
+    }
 
     setError('')
     setSaving(true)
@@ -118,6 +138,7 @@ export function EditTransactionDialog({
         date,
         category: selectedCategory.name,
         categoriaId: selectedCategory.id,
+        favorecidoId: selectedFavorecido?.id ?? null,
         type,
         payment,
         paymentMethodId,
@@ -221,6 +242,19 @@ export function EditTransactionDialog({
               </SelectInput>
             </Field>
           </div>
+          <Field label="Favorecido (opcional)" htmlFor="edit-tx-favorecido">
+            <SelectInput
+              id="edit-tx-favorecido"
+              value={favorecidoId}
+              onChange={(event) => setFavorecidoId(event.target.value)}
+              disabled={saving || favorecidosLoading}
+            >
+              <option value="">Sem favorecido</option>
+              {favorecidos.map((favorecido) => (
+                <option key={favorecido.id} value={favorecido.id}>{favorecido.nome}</option>
+              ))}
+            </SelectInput>
+          </Field>
           {(optionsLoading || optionsError || !matchingCategories.length || !availablePaymentMethods.length) && (
             <p
               role={optionsError ? 'alert' : 'status'}
@@ -233,6 +267,14 @@ export function EditTransactionDialog({
                   : !matchingCategories.length
                     ? `Não há categorias de ${type === 'receita' ? 'receita' : 'despesa'} disponíveis.`
                     : 'Não há formas de pagamento disponíveis.'}
+            </p>
+          )}
+          {favorecidosLoading && (
+            <p role="status" className="text-[13px] text-muted-foreground">Carregando favorecidos…</p>
+          )}
+          {favorecidosError && (
+            <p role="alert" className="text-[13px] text-destructive">
+              Não foi possível carregar favorecidos: {favorecidosError}
             </p>
           )}
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

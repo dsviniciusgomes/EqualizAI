@@ -68,11 +68,13 @@ export function Amount({ value, type, className }: { value: number; type: Transa
 
 export function TransactionRow({
   tx,
+  favorecidoNome,
   onEdit,
   onRemove,
   removing = false,
 }: {
   tx: Transaction
+  favorecidoNome?: string
   onEdit?: (tx: Transaction) => void
   onRemove?: (id: string) => void
   removing?: boolean
@@ -92,6 +94,7 @@ export function TransactionRow({
         </div>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           {tx.category} · {tx.payment}
+          {favorecidoNome && ` · Favorecido: ${favorecidoNome}`}
         </p>
       </div>
       <div className="flex flex-col items-end gap-0.5">

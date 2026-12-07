@@ -8,6 +8,7 @@ import {
   excluirFavorecido,
   listarFavorecidos,
 } from '@/services/favorecidos'
+import { useFinance } from '@/lib/finance/store'
 import type { Favorecido } from '@/types/finance'
 import { Button } from '@/components/ui/button'
 import { Field, PageHeader, Panel, PanelHeader, TextInput } from '../primitives'
@@ -31,6 +32,7 @@ function errorMessage(error: unknown, fallback: string) {
 }
 
 export function FavorecidosView() {
+  const { refreshFavorecidos } = useFinance()
   const [favorecidos, setFavorecidos] = useState<Favorecido[]>([])
   const [nome, setNome] = useState('')
   const [editing, setEditing] = useState<Favorecido | null>(null)
@@ -104,6 +106,11 @@ export function FavorecidosView() {
         [...current.filter((favorecido) => favorecido.id !== saved.id), saved]
           .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')),
       )
+      void refreshFavorecidos().catch((refreshError: unknown) => {
+        console.error('Falha ao atualizar favorecidos no contexto financeiro:', refreshError)
+        setError(errorMessage(refreshError, 'Não foi possível atualizar a lista de favorecidos.'))
+        setSuccess('')
+      })
       setSuccess(editing ? 'Favorecido atualizado.' : 'Favorecido criado.')
       resetForm()
     } catch (saveError) {
@@ -121,6 +128,11 @@ export function FavorecidosView() {
     try {
       await excluirFavorecido(favorecido.id)
       setFavorecidos((current) => current.filter((item) => item.id !== favorecido.id))
+      void refreshFavorecidos().catch((refreshError: unknown) => {
+        console.error('Falha ao atualizar favorecidos no contexto financeiro:', refreshError)
+        setError(errorMessage(refreshError, 'Não foi possível atualizar a lista de favorecidos.'))
+        setSuccess('')
+      })
       if (editing?.id === favorecido.id) resetForm()
       setSuccess('Favorecido excluído.')
     } catch (deleteError) {

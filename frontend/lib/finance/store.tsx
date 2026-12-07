@@ -1,18 +1,21 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { buildSeed } from './seed'
 import { createLancamento, updateLancamento } from '@/services/backend-api'
-import { loadTransactionsForUser, deleteTransactionById } from '@/services/finance-data'
+import { loadFavorecidosForUser, loadTransactionsForUser, deleteTransactionById } from '@/services/finance-data'
 import { loadProfileApproval, signOutFromSupabase, subscribeToAuthChanges } from '@/services/auth'
-import type { CreditCard, FutureEntry, InstallmentPurchase, NewTransaction, Transaction, UserProfile } from '@/types/finance'
+import type { CreditCard, Favorecido, FutureEntry, InstallmentPurchase, NewTransaction, Transaction, UserProfile } from '@/types/finance'
 
 export type ViewId = 'dashboard' | 'lancamentos' | 'categorias' | 'favorecidos' | 'perfil'
 
 interface FinanceState {
   today: Date
   user: UserProfile | null
+  favorecidos: Favorecido[]
+  favorecidosLoading: boolean
+  favorecidosError: string
   view: ViewId
   transactions: Transaction[]
   futures: FutureEntry[]
@@ -23,6 +26,7 @@ interface FinanceState {
   transactionsLoading: boolean
   transactionsError: string
   setView: (view: ViewId) => void
+  refreshFavorecidos: () => Promise<void>
   signOut: () => Promise<void>
   updateUser: (data: Partial<UserProfile>) => void
   addTransaction: (tx: NewTransaction) => Promise<Transaction>
@@ -37,10 +41,29 @@ function nameFromEmail(email: string) {
   return base.replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof Error && error.message) return error.message
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    error.message
+  ) {
+    return error.message
+  }
+  return fallback
+}
+
 export function FinanceProvider({ children }: { children: ReactNode }) {
   const [today] = useState(() => new Date())
   const [seed] = useState(() => buildSeed(today))
   const [user, setUser] = useState<UserProfile | null>(null)
+  const [authenticatedUserId, setAuthenticatedUserId] = useState('')
+  const authenticatedUserIdRef = useRef('')
+  const [favorecidos, setFavorecidos] = useState<Favorecido[]>([])
+  const [favorecidosLoading, setFavorecidosLoading] = useState(false)
+  const [favorecidosError, setFavorecidosError] = useState('')
   const [authReady, setAuthReady] = useState(false)
   const [authError, setAuthError] = useState('')
   const [transactionsLoading, setTransactionsLoading] = useState(false)
@@ -51,6 +74,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const acceptSession = useCallback((session: Session, resetView: boolean) => {
     const email = session.user.email ?? ''
     const name = session.user.user_metadata.full_name ?? session.user.user_metadata.name
+    authenticatedUserIdRef.current = session.user.id
+    setAuthenticatedUserId(session.user.id)
     setUser({
       name: typeof name === 'string' && name.trim() ? name.trim() : nameFromEmail(email),
       email,
@@ -83,7 +108,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         const checkId = ++sessionCheck
         if (!session) {
           setUser(null)
+          authenticatedUserIdRef.current = ''
+          setAuthenticatedUserId('')
           setTransactions([])
+          setFavorecidos([])
+          setFavorecidosLoading(false)
+          setFavorecidosError('')
           setTransactionsLoading(false)
           setTransactionsError('')
           setAuthReady(true)
@@ -92,7 +122,12 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
 
         setAuthReady(false)
         setUser(null)
+        authenticatedUserIdRef.current = ''
+        setAuthenticatedUserId('')
         setTransactions([])
+        setFavorecidos([])
+        setFavorecidosLoading(true)
+        setFavorecidosError('')
         setTransactionsLoading(true)
         setTransactionsError('')
 
@@ -109,19 +144,36 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               } else if (profile.status === 'aprovado') {
                 if (!active || checkId !== sessionCheck) return
 
-                let loadedTransactions: Transaction[] = []
-                let loadError = ''
-                try {
-                  loadedTransactions = await loadTransactionsForUser(session.user.id)
-                } catch (error) {
-                  console.error('Falha ao carregar os lançamentos:', error)
-                  loadError = 'Não foi possível carregar seus lançamentos. Tente novamente mais tarde.'
+                const [transactionsResult, favorecidosResult] = await Promise.allSettled([
+                  loadTransactionsForUser(session.user.id),
+                  loadFavorecidosForUser(session.user.id),
+                ])
+                const loadedTransactions: Transaction[] =
+                  transactionsResult.status === 'fulfilled' ? transactionsResult.value : []
+                const loadedFavorecidos: Favorecido[] =
+                  favorecidosResult.status === 'fulfilled' ? favorecidosResult.value : []
+                const loadError =
+                  transactionsResult.status === 'rejected'
+                    ? 'Não foi possível carregar seus lançamentos. Tente novamente mais tarde.'
+                    : ''
+                const favError =
+                  favorecidosResult.status === 'rejected'
+                    ? errorMessage(favorecidosResult.reason, 'Não foi possível carregar seus favorecidos.')
+                    : ''
+                if (transactionsResult.status === 'rejected') {
+                  console.error('Falha ao carregar os lançamentos:', transactionsResult.reason)
+                }
+                if (favorecidosResult.status === 'rejected') {
+                  console.error('Falha ao carregar favorecidos:', favorecidosResult.reason)
                 }
 
                 if (!active || checkId !== sessionCheck) return
                 acceptSession(session, event === 'SIGNED_IN')
                 setTransactions(loadedTransactions)
                 setTransactionsError(loadError)
+                setFavorecidos(loadedFavorecidos)
+                setFavorecidosError(favError)
+                setFavorecidosLoading(false)
                 setTransactionsLoading(false)
                 setAuthReady(true)
                 return
@@ -131,6 +183,10 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
             }
 
             if (!active || checkId !== sessionCheck) return
+            authenticatedUserIdRef.current = ''
+            setAuthenticatedUserId('')
+            setFavorecidos([])
+            setFavorecidosLoading(false)
             setAuthError(denialMessage)
             try {
               const { error } = await signOutFromSupabase()
@@ -155,6 +211,38 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       unsubscribe()
     }
   }, [acceptSession])
+
+  const refreshFavorecidos = useCallback(async () => {
+    if (!authenticatedUserId) {
+      const error = new Error('Sua sessão expirou. Entre novamente para carregar os favorecidos.')
+      setFavorecidosError(error.message)
+      throw error
+    }
+
+    setFavorecidosLoading(true)
+    setFavorecidosError('')
+    try {
+      const loaded = await loadFavorecidosForUser(authenticatedUserId)
+      if (authenticatedUserIdRef.current !== authenticatedUserId) return
+      setFavorecidos(loaded)
+      const availableIds = new Set(loaded.map((favorecido) => favorecido.id))
+      setTransactions((current) =>
+        current.map((transaction) =>
+          transaction.favorecidoId != null && !availableIds.has(transaction.favorecidoId)
+            ? { ...transaction, favorecidoId: null }
+            : transaction,
+        ),
+      )
+    } catch (error) {
+      if (authenticatedUserIdRef.current !== authenticatedUserId) return
+      console.error('Falha ao atualizar favorecidos:', error)
+      setFavorecidosError(errorMessage(error, 'Não foi possível carregar seus favorecidos.'))
+      throw error
+    } finally {
+      if (authenticatedUserIdRef.current === authenticatedUserId) setFavorecidosLoading(false)
+    }
+  }, [authenticatedUserId])
+
   const updateUser = useCallback(
     (data: Partial<UserProfile>) => setUser((prev) => (prev ? { ...prev, ...data } : prev)),
     [],
@@ -183,6 +271,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     () => ({
       today,
       user,
+      favorecidos,
+      favorecidosLoading,
+      favorecidosError,
       view,
       transactions,
       futures: seed.futures,
@@ -193,6 +284,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       transactionsLoading,
       transactionsError,
       setView,
+      refreshFavorecidos,
       signOut,
       updateUser,
       addTransaction,
@@ -202,6 +294,9 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     [
       today,
       user,
+      favorecidos,
+      favorecidosLoading,
+      favorecidosError,
       view,
       transactions,
       seed,
@@ -210,6 +305,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       transactionsLoading,
       transactionsError,
       signOut,
+      refreshFavorecidos,
       updateUser,
       addTransaction,
       updateTransaction,

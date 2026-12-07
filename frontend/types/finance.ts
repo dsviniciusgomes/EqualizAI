@@ -48,6 +48,7 @@ export interface Transaction {
   date: string
   category: string
   categoriaId?: number
+  favorecidoId?: number | null
   type: TxType
   payment: PaymentMethod
   paymentMethodId?: number
