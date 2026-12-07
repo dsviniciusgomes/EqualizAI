@@ -9,6 +9,12 @@ export interface Category {
   is_system: boolean
 }
 
+export interface Favorecido {
+  id: number
+  user_id: string
+  nome: string
+}
+
 export const PAYMENT_METHODS = [
   'Pix',
   'Cartão de crédito',

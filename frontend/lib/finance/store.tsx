@@ -8,7 +8,7 @@ import { loadTransactionsForUser, deleteTransactionById } from '@/services/finan
 import { loadProfileApproval, signOutFromSupabase, subscribeToAuthChanges } from '@/services/auth'
 import type { CreditCard, FutureEntry, InstallmentPurchase, NewTransaction, Transaction, UserProfile } from '@/types/finance'
 
-export type ViewId = 'dashboard' | 'lancamentos' | 'categorias' | 'perfil'
+export type ViewId = 'dashboard' | 'lancamentos' | 'categorias' | 'favorecidos' | 'perfil'
 
 interface FinanceState {
   today: Date
