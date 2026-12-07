@@ -13,6 +13,7 @@ export interface Favorecido {
   id: number
   user_id: string
   nome: string
+  created_at: string
 }
 
 export const PAYMENT_METHODS = [

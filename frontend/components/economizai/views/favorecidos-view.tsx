@@ -16,6 +16,20 @@ function normalizedName(name: string) {
   return name.trim().normalize('NFKC').toLocaleLowerCase('pt-BR')
 }
 
+function errorMessage(error: unknown, fallback: string) {
+  if (error instanceof Error && error.message) return error.message
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    error.message
+  ) {
+    return error.message
+  }
+  return fallback
+}
+
 export function FavorecidosView() {
   const [favorecidos, setFavorecidos] = useState<Favorecido[]>([])
   const [nome, setNome] = useState('')
@@ -36,7 +50,7 @@ export function FavorecidosView() {
       } catch (loadError) {
         console.error('Falha ao carregar favorecidos:', loadError)
         if (active) {
-          setError(loadError instanceof Error ? loadError.message : 'Não foi possível carregar seus favorecidos.')
+          setError(errorMessage(loadError, 'Não foi possível carregar seus favorecidos.'))
         }
       } finally {
         if (active) setLoading(false)
@@ -94,7 +108,7 @@ export function FavorecidosView() {
       resetForm()
     } catch (saveError) {
       console.error('Falha ao salvar favorecido:', saveError)
-      setError(saveError instanceof Error ? saveError.message : 'Não foi possível salvar o favorecido.')
+      setError(errorMessage(saveError, 'Não foi possível salvar o favorecido.'))
     } finally {
       setSaving(false)
     }
@@ -111,7 +125,7 @@ export function FavorecidosView() {
       setSuccess('Favorecido excluído.')
     } catch (deleteError) {
       console.error('Falha ao excluir favorecido:', deleteError)
-      setError(deleteError instanceof Error ? deleteError.message : 'Não foi possível excluir o favorecido.')
+      setError(errorMessage(deleteError, 'Não foi possível excluir o favorecido.'))
     } finally {
       setDeletingId(null)
     }

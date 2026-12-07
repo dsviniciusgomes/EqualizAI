@@ -12,24 +12,26 @@ function parseFavorecido(row: {
   id: unknown
   user_id: unknown
   nome: unknown
+  created_at: unknown
 }, userId: string): Favorecido {
   const id = Number(row.id)
   if (
     !Number.isSafeInteger(id) ||
     row.user_id !== userId ||
     typeof row.nome !== 'string' ||
-    !row.nome.trim()
+    !row.nome.trim() ||
+    typeof row.created_at !== 'string'
   ) {
     throw new Error('Um favorecido cadastrado contém dados inválidos.')
   }
-  return { id, user_id: userId, nome: row.nome }
+  return { id, user_id: userId, nome: row.nome, created_at: row.created_at }
 }
 
 export async function listarFavorecidos(): Promise<Favorecido[]> {
   const userId = await getAuthenticatedUserId()
   const { data, error } = await getSupabaseClient()
     .from('favorecido')
-    .select('id, user_id, nome')
+    .select('id, user_id, nome, created_at')
     .eq('user_id', userId)
     .order('nome', { ascending: true })
 
@@ -45,7 +47,7 @@ export async function criarFavorecido(nome: string): Promise<Favorecido> {
   const { data, error } = await getSupabaseClient()
     .from('favorecido')
     .insert({ nome: trimmedName, user_id: userId })
-    .select('id, user_id, nome')
+    .select('id, user_id, nome, created_at')
     .single()
 
   if (error) throw error
@@ -62,7 +64,7 @@ export async function atualizarFavorecido(id: number, nome: string): Promise<Fav
     .update({ nome: trimmedName })
     .eq('id', id)
     .eq('user_id', userId)
-    .select('id, user_id, nome')
+    .select('id, user_id, nome, created_at')
     .maybeSingle()
 
   if (error) throw error
