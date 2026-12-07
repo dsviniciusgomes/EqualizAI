@@ -138,6 +138,15 @@ export function mapLancamento(
     row.forma_pagamento_id === null || row.forma_pagamento_id === undefined
       ? undefined
       : Number(row.forma_pagamento_id)
+  const rawFavorecidoId = row.favorecido_id
+  const normalizedFavorecidoId = Number(rawFavorecidoId)
+  const validFavorecidoId =
+    Number.isSafeInteger(normalizedFavorecidoId) &&
+    ((typeof rawFavorecidoId === 'number' && Number.isSafeInteger(rawFavorecidoId)) ||
+      (typeof rawFavorecidoId === 'string' && /^\d+$/.test(rawFavorecidoId)))
+  if (rawFavorecidoId !== null && rawFavorecidoId !== undefined && !validFavorecidoId) {
+    throw new Error('A tabela lancamento contém um favorecido inválido.')
+  }
 
   return {
     id: String(row.id),
@@ -146,6 +155,7 @@ export function mapLancamento(
     date: row.date,
     category: category ?? 'Outros',
     categoriaId: validCategoryId ? normalizedCategoryId : undefined,
+    favorecidoId: validFavorecidoId ? normalizedFavorecidoId : null,
     type,
     payment: paymentMethod,
     paymentMethodId: Number.isSafeInteger(paymentMethodId) ? paymentMethodId : undefined,
@@ -167,6 +177,7 @@ export async function createLancamento(transaction: NewTransaction) {
       date: transaction.date,
       tipo: transaction.type,
       categoria_id: transaction.categoriaId,
+      favorecido_id: transaction.favorecidoId ?? null,
       forma_pagamento_id: transaction.paymentMethodId ?? null,
     }),
   })
@@ -204,6 +215,7 @@ export async function updateLancamento(id: string, transaction: NewTransaction) 
       date: transaction.date,
       tipo: transaction.type,
       categoria_id: transaction.categoriaId,
+      favorecido_id: transaction.favorecidoId ?? null,
       forma_pagamento_id: transaction.paymentMethodId ?? null,
     }),
   })

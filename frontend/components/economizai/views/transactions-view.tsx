@@ -15,6 +15,7 @@ type Filter = 'todos' | 'receita' | 'despesa'
 export function TransactionsView() {
   const {
     transactions,
+    favorecidos,
     updateTransaction,
     removeTransaction,
     transactionsLoading,
@@ -29,12 +30,23 @@ export function TransactionsView() {
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase()
+    const favorecidoNames = new Map(
+      favorecidos.map((favorecido) => [favorecido.id, favorecido.nome] as const),
+    )
     return transactions
       .filter((t) => filter === 'todos' || t.type === filter)
-      .filter((t) => !q || t.description.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
+      .filter((t) => {
+        const favorecidoNome = t.favorecidoId == null ? '' : favorecidoNames.get(t.favorecidoId) ?? ''
+        return (
+          !q ||
+          t.description.toLowerCase().includes(q) ||
+          t.category.toLowerCase().includes(q) ||
+          favorecidoNome.toLowerCase().includes(q)
+        )
+      })
       .sort((a, b) => b.date.localeCompare(a.date))
       .slice(0, 40)
-  }, [transactions, filter, query])
+  }, [transactions, favorecidos, filter, query])
 
   async function handleRemove(id: string) {
     setDeletingId(id)
@@ -125,6 +137,11 @@ export function TransactionsView() {
             <TransactionRow
               key={tx.id}
               tx={tx}
+              favorecidoNome={
+                tx.favorecidoId == null
+                  ? undefined
+                  : favorecidos.find((favorecido) => favorecido.id === tx.favorecidoId)?.nome
+              }
               onEdit={(transaction) => {
                 setEditSuccess('')
                 setEditingTransaction(transaction)

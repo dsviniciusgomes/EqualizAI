@@ -9,6 +9,13 @@ export interface Category {
   is_system: boolean
 }
 
+export interface Favorecido {
+  id: number
+  user_id: string
+  nome: string
+  created_at: string
+}
+
 export const PAYMENT_METHODS = [
   'Pix',
   'Cartão de crédito',
@@ -41,6 +48,7 @@ export interface Transaction {
   date: string
   category: string
   categoriaId?: number
+  favorecidoId?: number | null
   type: TxType
   payment: PaymentMethod
   paymentMethodId?: number

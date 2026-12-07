@@ -24,7 +24,13 @@ function categoryTypeForTransaction(type: TxType): Category['type'] {
 }
 
 export function AiEntryChat() {
-  const { addTransaction, today } = useFinance()
+  const {
+    addTransaction,
+    today,
+    favorecidos,
+    favorecidosLoading,
+    favorecidosError,
+  } = useFinance()
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [busy, setBusy] = useState(false)
@@ -265,6 +271,9 @@ export function AiEntryChat() {
               key={message.id}
               message={message}
               categories={options.categories}
+              favorecidos={favorecidos}
+              favorecidosLoading={favorecidosLoading}
+              favorecidosError={favorecidosError}
               paymentMethodIds={options.paymentMethodIds}
               optionsLoading={optionsLoading}
               optionsError={optionsError}

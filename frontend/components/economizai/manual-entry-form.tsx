@@ -20,12 +20,13 @@ function categoryTypeForTransaction(type: TxType): Category['type'] {
 }
 
 export function ManualEntryForm() {
-  const { addTransaction, today } = useFinance()
+  const { addTransaction, today, favorecidos, favorecidosLoading, favorecidosError } = useFinance()
   const [type, setType] = useState<TxType>('despesa')
   const [description, setDescription] = useState('')
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(() => toISODate(today))
   const [categoryId, setCategoryId] = useState('')
+  const [favorecidoId, setFavorecidoId] = useState('')
   const [payment, setPayment] = useState<PaymentMethod>('Pix')
   const [options, setOptions] = useState<EntryOptions>({ categories: [], paymentMethodIds: {} })
   const [categoriesLoading, setCategoriesLoading] = useState(true)
@@ -94,6 +95,10 @@ export function ManualEntryForm() {
     if (paymentMethodId === undefined) {
       return setError('A forma de pagamento selecionada não está disponível para salvar.')
     }
+    const selectedFavorecido = favorecidos.find((favorecido) => String(favorecido.id) === favorecidoId)
+    if (favorecidoId && !selectedFavorecido) {
+      return setError('Selecione um favorecido válido ou escolha "Sem favorecido".')
+    }
 
     setError('')
     setSaving(true)
@@ -104,6 +109,7 @@ export function ManualEntryForm() {
         date,
         category: selectedCategory.name,
         categoriaId: selectedCategory.id,
+        favorecidoId: selectedFavorecido?.id ?? null,
         type,
         payment,
         paymentMethodId,
@@ -112,6 +118,7 @@ export function ManualEntryForm() {
       setDescription('')
       setAmount('')
       setCategoryId('')
+      setFavorecidoId('')
       setSaved(true)
       setTimeout(() => setSaved(false), 2200)
     } catch (saveError) {
@@ -195,6 +202,28 @@ export function ManualEntryForm() {
             </SelectInput>
           </Field>
         </div>
+
+        <Field label="Favorecido (opcional)" htmlFor="m-favorecido">
+          <SelectInput
+            id="m-favorecido"
+            value={favorecidoId}
+            onChange={(e) => setFavorecidoId(e.target.value)}
+            disabled={favorecidosLoading}
+          >
+            <option value="">Sem favorecido</option>
+            {favorecidos.map((favorecido) => (
+              <option key={favorecido.id} value={favorecido.id}>{favorecido.nome}</option>
+            ))}
+          </SelectInput>
+        </Field>
+        {favorecidosLoading && (
+          <p role="status" className="text-[13px] text-muted-foreground">Carregando favorecidos…</p>
+        )}
+        {favorecidosError && (
+          <p role="alert" className="text-[13px] text-destructive">
+            Não foi possível carregar favorecidos: {favorecidosError}
+          </p>
+        )}
 
         {(categoriesLoading || categoriesError || options.categories.length === 0 || matchingCategories.length === 0) && (
           <p

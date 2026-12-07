@@ -65,6 +65,7 @@ def create_lancamento(
         )
 
     data = lancamento.model_dump(exclude_none=True)
+    data["favorecido_id"] = lancamento.favorecido_id
     data["user_id"] = user.id
 
     try:

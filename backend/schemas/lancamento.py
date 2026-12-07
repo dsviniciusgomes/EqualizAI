@@ -21,6 +21,7 @@ class LancamentoUpdate(BaseModel):
     date: str = Field(min_length=1)
     tipo: Literal["receita", "despesa"]
     categoria_id: int = Field(gt=0)
+    favorecido_id: Optional[int] = None
     forma_pagamento_id: Optional[int] = None
 
     @field_validator("date")
