@@ -1,8 +1,17 @@
+import json
 import unittest
 import os
 from unittest.mock import patch
 
-from backend.services.pluggy_service import PluggyService
+import httpx
+from fastapi import HTTPException
+
+from backend.services.pluggy_service import (
+    PluggyAPIError,
+    PluggyRequestRejectedError,
+    PluggyService,
+    PluggyServiceError,
+)
 
 with patch.dict(
     os.environ,
@@ -11,7 +20,11 @@ with patch.dict(
         "SUPABASE_KEY": "unit-test-key",
     },
 ):
-    from backend.routers.pluggy import _sync_item
+    from services.pluggy_service import PluggyAPIError as RouterPluggyAPIError
+    from backend.routers.pluggy import (
+        _raise_pluggy_error,
+        _sync_item,
+    )
 
 
 class FakeResponse:
@@ -19,9 +32,19 @@ class FakeResponse:
         self.payload = payload
         self.status_code = status_code
         self.is_error = status_code >= 400
+        self.text = json.dumps(payload)
 
     def json(self):
         return self.payload
+
+    def raise_for_status(self):
+        if self.is_error:
+            response = httpx.Response(
+                self.status_code,
+                request=httpx.Request("POST", "https://pluggy.test"),
+                text=self.text,
+            )
+            response.raise_for_status()
 
 
 class FakeSupabaseResponse:
@@ -143,6 +166,58 @@ class PluggyServiceTests(unittest.TestCase):
         self.assertEqual(second_key, "api-key")
         request.assert_called_once()
 
+    def test_credentials_and_base_url_are_normalized(self):
+        service = PluggyService(
+            client_id="  client-id  ",
+            client_secret="  client-secret  ",
+            base_url="  https://pluggy.test///  ",
+        )
+
+        self.assertEqual(service.client_id, "client-id")
+        self.assertEqual(service.client_secret, "client-secret")
+        self.assertEqual(service.base_url, "https://pluggy.test")
+
+    @patch("backend.services.pluggy_service.httpx.request")
+    def test_auth_sends_trimmed_credentials_to_normalized_endpoint(self, request):
+        service = PluggyService(
+            client_id="  client-id  ",
+            client_secret="  client-secret  ",
+            base_url=" https://pluggy.test/ ",
+        )
+        request.return_value = FakeResponse({"apiKey": "api-key"})
+
+        service.get_api_key()
+
+        request.assert_called_once()
+        self.assertEqual(
+            request.call_args.args,
+            ("POST", "https://pluggy.test/auth"),
+        )
+        self.assertEqual(
+            request.call_args.kwargs["json"],
+            {"clientId": "client-id", "clientSecret": "client-secret"},
+        )
+
+    @patch.dict(
+        os.environ,
+        {
+            "PLUGGY_CLIENT_ID": "  env-client-id ",
+            "PLUGGY_CLIENT_SECRET": " env-client-secret  ",
+            "PLUGGY_BASE_URL": " https://env.pluggy.test/ ",
+        },
+    )
+    def test_environment_credentials_and_url_are_normalized(self):
+        service = PluggyService()
+
+        self.assertEqual(service.client_id, "env-client-id")
+        self.assertEqual(service.client_secret, "env-client-secret")
+        self.assertEqual(service.base_url, "https://env.pluggy.test")
+
+    def test_blank_base_url_uses_default(self):
+        service = PluggyService(base_url="  ")
+
+        self.assertEqual(service.base_url, "https://api.pluggy.ai")
+
     @patch("backend.services.pluggy_service.httpx.request")
     def test_connect_token_sends_options_in_expected_shape(self, request):
         request.side_effect = [
@@ -162,6 +237,105 @@ class PluggyServiceTests(unittest.TestCase):
                 "clientUserId": "user-id",
             }
         })
+
+    @patch("backend.services.pluggy_service.httpx.request")
+    def test_connect_token_omits_blank_optional_fields_and_uses_longer_timeout(
+        self, request
+    ):
+        request.side_effect = [
+            FakeResponse({"apiKey": "api-key"}),
+            FakeResponse({"accessToken": "connect-token"}),
+        ]
+
+        self.service.create_connect_token(
+            webhook_url="  ",
+            client_user_id="  ",
+        )
+
+        self.assertEqual(request.call_args_list[1].kwargs["json"], {})
+        self.assertEqual(request.call_args_list[1].kwargs["timeout"], 60.0)
+
+    @patch("backend.services.pluggy_service.httpx.request")
+    def test_connect_token_rejects_non_https_webhook_without_request(self, request):
+        for webhook_url in (
+            "http://example.test/hook",
+            "https://example.test:invalid/hook",
+        ):
+            with self.subTest(webhook_url=webhook_url):
+                with self.assertRaises(PluggyRequestRejectedError):
+                    self.service.create_connect_token(webhook_url=webhook_url)
+
+        request.assert_not_called()
+
+    @patch("backend.services.pluggy_service.httpx.request")
+    def test_http_error_is_classified_and_secrets_are_redacted(self, request):
+        request.return_value = FakeResponse(
+            {
+                "message": "invalid credentials",
+                "clientSecret": "client-secret",
+                "apiKey": "api-key",
+            },
+            status_code=401,
+        )
+        self.service._api_key = "api-key"
+
+        with self.assertLogs("backend.services.pluggy_service", level="WARNING") as logs:
+            with self.assertRaises(PluggyAPIError) as raised:
+                self.service._request("POST", "/auth", json={})
+
+        error = raised.exception
+        self.assertEqual(error.status_code, 401)
+        self.assertEqual(error.endpoint, "POST https://pluggy.test/auth")
+        self.assertIn("invalid credentials", error.response_summary)
+        self.assertNotIn("client-secret", "\n".join(logs.output))
+        self.assertNotIn("api-key", "\n".join(logs.output))
+        self.assertIn("HTTPStatusError", "\n".join(logs.output))
+
+    @patch("backend.services.pluggy_service.httpx.request")
+    def test_network_error_is_reported_as_service_error(self, request):
+        request.side_effect = httpx.ConnectTimeout("connection timed out")
+
+        with self.assertLogs("backend.services.pluggy_service", level="WARNING") as logs:
+            with self.assertRaises(PluggyServiceError):
+                self.service._request("POST", "/auth", json={})
+
+        self.assertIn("ConnectTimeout", "\n".join(logs.output))
+        self.assertIn("POST https://pluggy.test/auth", "\n".join(logs.output))
+
+    def test_route_distinguishes_invalid_credentials_from_network_failures(self):
+        for status_code in (401, 403):
+            with self.subTest(status_code=status_code):
+                error = RouterPluggyAPIError(
+                    f"Pluggy responded with HTTP {status_code}.",
+                    endpoint="POST https://pluggy.test/auth",
+                    status_code=status_code,
+                    response_summary='{"message":"Forbidden"}',
+                )
+                with self.assertRaises(HTTPException) as raised:
+                    _raise_pluggy_error(error)
+
+                self.assertEqual(raised.exception.status_code, 503)
+                self.assertIn("Credenciais inválidas", raised.exception.detail)
+
+    def test_route_returns_rejection_reason_and_network_gateway_error(self):
+        for status_code in (400, 422):
+            with self.subTest(status_code=status_code):
+                rejected = RouterPluggyAPIError(
+                    f"Pluggy responded with HTTP {status_code}.",
+                    endpoint="POST https://pluggy.test/connect_token",
+                    status_code=status_code,
+                    response_summary='{"message":"invalid webhookUrl"}',
+                )
+                with self.assertRaises(HTTPException) as rejected_response:
+                    _raise_pluggy_error(rejected)
+                self.assertEqual(rejected_response.exception.status_code, 422)
+                self.assertIn(
+                    "invalid webhookUrl", rejected_response.exception.detail
+                )
+
+        with self.assertRaises(HTTPException) as network_response:
+            _raise_pluggy_error(PluggyServiceError("connection timed out"))
+        self.assertEqual(network_response.exception.status_code, 502)
 
     @patch("backend.services.pluggy_service.httpx.request")
     def test_transactions_follow_cursor_pagination(self, request):

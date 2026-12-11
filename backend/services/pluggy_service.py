@@ -1,11 +1,17 @@
+import json
+import logging
 import os
+import re
 import threading
 import time
 from datetime import datetime, timezone
 from typing import Any
-from urllib.parse import parse_qs, quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
+
+
+logger = logging.getLogger(__name__)
 
 
 class PluggyServiceError(Exception):
@@ -16,8 +22,28 @@ class PluggyConfigurationError(PluggyServiceError):
     pass
 
 
+class PluggyRequestRejectedError(PluggyServiceError):
+    pass
+
+
+class PluggyAPIError(PluggyServiceError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        endpoint: str,
+        status_code: int,
+        response_summary: str,
+    ) -> None:
+        super().__init__(message)
+        self.endpoint = endpoint
+        self.status_code = status_code
+        self.response_summary = response_summary
+
+
 class PluggyService:
     page_size = 500
+    request_timeout = 60.0
 
     def __init__(
         self,
@@ -25,16 +51,58 @@ class PluggyService:
         client_secret: str | None = None,
         base_url: str | None = None,
     ) -> None:
-        self.client_id = client_id or os.getenv("PLUGGY_CLIENT_ID")
-        self.client_secret = client_secret or os.getenv("PLUGGY_CLIENT_SECRET")
+        self.client_id = (client_id or os.getenv("PLUGGY_CLIENT_ID") or "").strip()
+        self.client_secret = (
+            client_secret or os.getenv("PLUGGY_CLIENT_SECRET") or ""
+        ).strip()
         self.base_url = (
-            base_url
-            or os.getenv("PLUGGY_BASE_URL")
+            (base_url or os.getenv("PLUGGY_BASE_URL") or "").strip().rstrip("/")
             or "https://api.pluggy.ai"
-        ).rstrip("/")
+        )
         self._api_key: str | None = None
         self._api_key_expires_at = 0.0
         self._api_key_lock = threading.Lock()
+
+    def _response_summary(self, response: httpx.Response) -> str:
+        text = response.text
+        try:
+            data = json.loads(text)
+        except ValueError:
+            summary = text
+        else:
+            sensitive_keys = {
+                "apikey",
+                "clientsecret",
+                "accesstoken",
+                "refreshtoken",
+            }
+
+            def redact(value: Any) -> Any:
+                if isinstance(value, dict):
+                    return {
+                        key: (
+                            "[REDACTED]"
+                            if str(key).replace("_", "").casefold() in sensitive_keys
+                            else redact(item)
+                        )
+                        for key, item in value.items()
+                    }
+                if isinstance(value, list):
+                    return [redact(item) for item in value]
+                return value
+
+            summary = json.dumps(redact(data), ensure_ascii=True)
+
+        for secret in (self.client_secret, self._api_key):
+            if secret:
+                summary = summary.replace(secret, "[REDACTED]")
+        summary = re.sub(
+            r'(?i)(["\']?(?:clientSecret|apiKey|accessToken|refreshToken)'
+            r'["\']?\s*:\s*["\']?)[^"\'\s,}]+',
+            r"\1[REDACTED]",
+            summary,
+        )
+        return summary[:500] + ("..." if len(summary) > 500 else "")
 
     def _request(
         self,
@@ -46,6 +114,7 @@ class PluggyService:
         params: dict[str, Any] | None = None,
     ) -> Any:
         headers = {"X-API-KEY": api_key} if api_key else {}
+        endpoint = f"{method} {self.base_url}{path}"
         try:
             response = httpx.request(
                 method,
@@ -53,18 +122,58 @@ class PluggyService:
                 headers=headers,
                 json=json,
                 params=params,
-                timeout=30.0,
+                timeout=self.request_timeout,
             )
-        except httpx.HTTPError as exc:
-            raise PluggyServiceError("Não foi possível conectar à API do Pluggy.") from exc
-
-        if response.is_error:
+            response.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            response_summary = self._response_summary(exc.response)
+            logger.warning(
+                "Falha na chamada à Pluggy endpoint=%s exception_type=%s "
+                "message=%s status_code=%s response=%s",
+                endpoint,
+                type(exc).__name__,
+                str(exc),
+                exc.response.status_code,
+                response_summary,
+            )
+            raise PluggyAPIError(
+                f"A API do Pluggy respondeu com HTTP {exc.response.status_code}.",
+                endpoint=endpoint,
+                status_code=exc.response.status_code,
+                response_summary=response_summary,
+            ) from exc
+        except httpx.RequestError as exc:
+            logger.warning(
+                "Falha de rede na chamada à Pluggy endpoint=%s "
+                "exception_type=%s message=%s",
+                endpoint,
+                type(exc).__name__,
+                str(exc),
+            )
             raise PluggyServiceError(
-                f"A API do Pluggy respondeu com HTTP {response.status_code}."
+                "Não foi possível conectar à API do Pluggy."
+            ) from exc
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "Falha HTTP na chamada à Pluggy endpoint=%s "
+                "exception_type=%s message=%s",
+                endpoint,
+                type(exc).__name__,
+                str(exc),
             )
+            raise PluggyServiceError(
+                "Não foi possível consultar a API do Pluggy."
+            ) from exc
         try:
             return response.json()
         except ValueError as exc:
+            logger.warning(
+                "Resposta JSON inválida da Pluggy endpoint=%s "
+                "exception_type=%s message=%s",
+                endpoint,
+                type(exc).__name__,
+                str(exc),
+            )
             raise PluggyServiceError(
                 "A API do Pluggy retornou uma resposta inválida."
             ) from exc
@@ -118,10 +227,25 @@ class PluggyService:
         client_user_id: str | None = None,
     ) -> str:
         options: dict[str, str] = {}
-        if webhook_url:
-            options["webhookUrl"] = webhook_url
-        if client_user_id:
-            options["clientUserId"] = client_user_id
+        normalized_webhook_url = (webhook_url or "").strip()
+        if normalized_webhook_url:
+            try:
+                parsed_webhook_url = urlsplit(normalized_webhook_url)
+                parsed_webhook_url.port
+                valid_webhook_url = (
+                    parsed_webhook_url.scheme == "https"
+                    and bool(parsed_webhook_url.hostname)
+                )
+            except ValueError:
+                valid_webhook_url = False
+            if not valid_webhook_url:
+                raise PluggyRequestRejectedError(
+                    "webhookUrl deve ser uma URL HTTPS válida."
+                )
+            options["webhookUrl"] = normalized_webhook_url
+        normalized_client_user_id = (client_user_id or "").strip()
+        if normalized_client_user_id:
+            options["clientUserId"] = normalized_client_user_id
         payload = {"options": options} if options else {}
         response = self._request(
             "POST",

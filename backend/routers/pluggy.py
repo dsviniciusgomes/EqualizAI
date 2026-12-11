@@ -19,7 +19,9 @@ from schemas.pluggy import (
     PluggyWebhookPayload,
 )
 from services.pluggy_service import (
+    PluggyAPIError,
     PluggyConfigurationError,
+    PluggyRequestRejectedError,
     PluggyServiceError,
     pluggy_service,
 )
@@ -29,13 +31,40 @@ router = APIRouter(prefix="/pluggy", tags=["pluggy"])
 
 
 def _raise_pluggy_error(exc: PluggyServiceError) -> None:
-    logging.warning("Falha na integração Pluggy: %s", exc)
-    status_code = 503 if isinstance(exc, PluggyConfigurationError) else 502
-    detail = (
-        "Integração Pluggy não configurada no servidor."
-        if status_code == 503
-        else "Não foi possível consultar a API do Pluggy."
+    endpoint = getattr(exc, "endpoint", "não identificado")
+    response_status = getattr(exc, "status_code", None)
+    response_summary = getattr(exc, "response_summary", None)
+    logging.warning(
+        "Falha na integração Pluggy endpoint=%s exception_type=%s message=%s "
+        "status_code=%s response=%s",
+        endpoint,
+        type(exc).__name__,
+        str(exc),
+        response_status,
+        response_summary,
     )
+
+    if isinstance(exc, PluggyConfigurationError):
+        status_code = 503
+        detail = "Integração Pluggy não configurada no servidor."
+    elif isinstance(exc, PluggyRequestRejectedError):
+        status_code = 422
+        detail = str(exc)
+    elif isinstance(exc, PluggyAPIError) and exc.status_code in {401, 403}:
+        status_code = 503
+        detail = (
+            "Credenciais inválidas na integração Pluggy. "
+            "Verifique PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET."
+        )
+    elif isinstance(exc, PluggyAPIError) and exc.status_code in {400, 422}:
+        status_code = 422
+        detail = (
+            "A Pluggy rejeitou a requisição: "
+            f"{exc.response_summary or 'motivo não informado.'}"
+        )
+    else:
+        status_code = 502
+        detail = "Não foi possível consultar a API do Pluggy."
     raise HTTPException(status_code=status_code, detail=detail) from exc
 
 
