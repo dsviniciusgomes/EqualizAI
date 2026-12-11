@@ -16,6 +16,7 @@ load_dotenv(dotenv_path=env_path, override=False)
 class Settings:
     supabase_url: str
     supabase_key: str
+    supabase_service_role_key: str | None
     google_api_key_raw: str | None
     gemini_api_key_raw: str | None
     gemini_api_key: str | None
@@ -40,6 +41,7 @@ class Settings:
             self.google_api_key_raw,
             self.gemini_api_key_raw,
             self.supabase_key,
+            self.supabase_service_role_key,
         )
 
 
@@ -67,6 +69,7 @@ def load_settings() -> Settings:
     return Settings(
         supabase_url=supabase_url,
         supabase_key=supabase_key,
+        supabase_service_role_key=os.getenv("SUPABASE_SERVICE_ROLE_KEY"),
         google_api_key_raw=google_api_key,
         gemini_api_key_raw=gemini_api_key_raw,
         gemini_api_key=gemini_api_key,

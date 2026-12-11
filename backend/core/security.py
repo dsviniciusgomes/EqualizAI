@@ -43,6 +43,15 @@ def get_user_supabase_client(access_token: str) -> Client:
     return user_supabase
 
 
+def get_service_supabase_client() -> Client:
+    if not settings.supabase_service_role_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Webhook do Pluggy não configurado no servidor.",
+        )
+    return create_client(settings.supabase_url, settings.supabase_service_role_key)
+
+
 def get_user_categories(access_token: str, user_id: str) -> list[dict[str, Any]]:
     try:
         response = (

@@ -11,6 +11,9 @@ with patch.dict(
         "SUPABASE_KEY": "unit-test-key",
         "GOOGLE_API_KEY": "",
         "GEMINI_API_KEY": "",
+        "SUPABASE_SERVICE_ROLE_KEY": "",
+        "PLUGGY_CLIENT_ID": "",
+        "PLUGGY_CLIENT_SECRET": "",
     },
 ):
     from backend.main import app
@@ -29,6 +32,10 @@ class AppRouteTests(unittest.TestCase):
                 "/lancamentos",
                 "/lancamentos/{lancamento_id}",
                 "/ia/processar-transacao",
+                "/pluggy/connect-token",
+                "/pluggy/items",
+                "/pluggy/sync/{item_id}",
+                "/pluggy/webhook",
             },
         )
 
@@ -46,6 +53,25 @@ class AppRouteTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.json()["detail"], "Token de autenticação obrigatório.")
+
+    def test_pluggy_user_routes_require_authentication(self):
+        requests = (
+            self.client.post("/pluggy/connect-token"),
+            self.client.get("/pluggy/items"),
+            self.client.post("/pluggy/sync/item-id"),
+        )
+
+        for response in requests:
+            with self.subTest(path=response.request.url.path):
+                self.assertEqual(response.status_code, 401)
+
+    def test_pluggy_webhook_is_public(self):
+        response = self.client.post(
+            "/pluggy/webhook",
+            json={"event": "item/updated", "itemId": "item-id"},
+        )
+
+        self.assertNotEqual(response.status_code, 401)
 
 
 if __name__ == "__main__":

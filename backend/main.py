@@ -5,6 +5,7 @@ from core.config import settings
 from routers.ai import router as ai_router
 from routers.health import router as health_router
 from routers.lancamentos import router as lancamentos_router
+from routers.pluggy import router as pluggy_router
 
 
 app = FastAPI(
@@ -25,3 +26,4 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(lancamentos_router)
 app.include_router(ai_router)
+app.include_router(pluggy_router)
