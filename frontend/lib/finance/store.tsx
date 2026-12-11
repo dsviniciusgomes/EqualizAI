@@ -4,9 +4,23 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Session } from '@supabase/supabase-js'
 import { buildSeed } from './seed'
 import { createLancamento, updateLancamento } from '@/services/backend-api'
-import { loadFavorecidosForUser, loadTransactionsForUser, deleteTransactionById } from '@/services/finance-data'
+import {
+  loadBankAccountSummary,
+  loadFavorecidosForUser,
+  loadTransactionsForUser,
+  deleteTransactionById,
+} from '@/services/finance-data'
 import { loadProfileApproval, signOutFromSupabase, subscribeToAuthChanges } from '@/services/auth'
-import type { CreditCard, Favorecido, FutureEntry, InstallmentPurchase, NewTransaction, Transaction, UserProfile } from '@/types/finance'
+import type {
+  BankAccountSummary,
+  CreditCard,
+  Favorecido,
+  FutureEntry,
+  InstallmentPurchase,
+  NewTransaction,
+  Transaction,
+  UserProfile,
+} from '@/types/finance'
 
 export type ViewId = 'dashboard' | 'lancamentos' | 'categorias' | 'favorecidos' | 'perfil'
 
@@ -18,6 +32,8 @@ interface FinanceState {
   favorecidosError: string
   view: ViewId
   transactions: Transaction[]
+  bankAccountSummary: BankAccountSummary
+  bankAccountSummaryError: string
   futures: FutureEntry[]
   cards: CreditCard[]
   installments: InstallmentPurchase[]
@@ -27,6 +43,7 @@ interface FinanceState {
   transactionsError: string
   setView: (view: ViewId) => void
   refreshFavorecidos: () => Promise<void>
+  refreshFinancialData: () => Promise<void>
   signOut: () => Promise<void>
   updateUser: (data: Partial<UserProfile>) => void
   addTransaction: (tx: NewTransaction) => Promise<Transaction>
@@ -70,6 +87,11 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   const [transactionsError, setTransactionsError] = useState('')
   const [view, setView] = useState<ViewId>('dashboard')
   const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [bankAccountSummary, setBankAccountSummary] = useState<BankAccountSummary>({
+    openingBalance: 0,
+    accountCount: 0,
+  })
+  const [bankAccountSummaryError, setBankAccountSummaryError] = useState('')
 
   const acceptSession = useCallback((session: Session, resetView: boolean) => {
     const email = session.user.email ?? ''
@@ -111,6 +133,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
           authenticatedUserIdRef.current = ''
           setAuthenticatedUserId('')
           setTransactions([])
+          setBankAccountSummary({ openingBalance: 0, accountCount: 0 })
+          setBankAccountSummaryError('')
           setFavorecidos([])
           setFavorecidosLoading(false)
           setFavorecidosError('')
@@ -125,6 +149,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
         authenticatedUserIdRef.current = ''
         setAuthenticatedUserId('')
         setTransactions([])
+        setBankAccountSummary({ openingBalance: 0, accountCount: 0 })
+        setBankAccountSummaryError('')
         setFavorecidos([])
         setFavorecidosLoading(true)
         setFavorecidosError('')
@@ -144,14 +170,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
               } else if (profile.status === 'aprovado') {
                 if (!active || checkId !== sessionCheck) return
 
-                const [transactionsResult, favorecidosResult] = await Promise.allSettled([
-                  loadTransactionsForUser(session.user.id),
-                  loadFavorecidosForUser(session.user.id),
-                ])
+                const [transactionsResult, favorecidosResult, bankSummaryResult] =
+                  await Promise.allSettled([
+                    loadTransactionsForUser(session.user.id),
+                    loadFavorecidosForUser(session.user.id),
+                    loadBankAccountSummary(),
+                  ])
                 const loadedTransactions: Transaction[] =
                   transactionsResult.status === 'fulfilled' ? transactionsResult.value : []
                 const loadedFavorecidos: Favorecido[] =
                   favorecidosResult.status === 'fulfilled' ? favorecidosResult.value : []
+                const bankSummary =
+                  bankSummaryResult.status === 'fulfilled'
+                    ? bankSummaryResult.value
+                    : { openingBalance: 0, accountCount: 0 }
                 const loadError =
                   transactionsResult.status === 'rejected'
                     ? 'Não foi possível carregar seus lançamentos. Tente novamente mais tarde.'
@@ -166,11 +198,20 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
                 if (favorecidosResult.status === 'rejected') {
                   console.error('Falha ao carregar favorecidos:', favorecidosResult.reason)
                 }
+                if (bankSummaryResult.status === 'rejected') {
+                  console.error('Falha ao carregar contas bancárias:', bankSummaryResult.reason)
+                }
 
                 if (!active || checkId !== sessionCheck) return
                 acceptSession(session, event === 'SIGNED_IN')
                 setTransactions(loadedTransactions)
                 setTransactionsError(loadError)
+                setBankAccountSummary(bankSummary)
+                setBankAccountSummaryError(
+                  bankSummaryResult.status === 'rejected'
+                    ? 'Não foi possível carregar o resumo das contas bancárias.'
+                    : '',
+                )
                 setFavorecidos(loadedFavorecidos)
                 setFavorecidosError(favError)
                 setFavorecidosLoading(false)
@@ -243,6 +284,35 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     }
   }, [authenticatedUserId])
 
+  const refreshFinancialData = useCallback(async () => {
+    const userId = authenticatedUserIdRef.current
+    if (!userId) {
+      throw new Error('Sua sessão expirou. Entre novamente para atualizar seus dados financeiros.')
+    }
+
+    setTransactionsLoading(true)
+    setTransactionsError('')
+    setBankAccountSummaryError('')
+    try {
+      const [loadedTransactions, summary] = await Promise.all([
+        loadTransactionsForUser(userId),
+        loadBankAccountSummary(),
+      ])
+      if (authenticatedUserIdRef.current !== userId) return
+      setTransactions(loadedTransactions)
+      setBankAccountSummary(summary)
+    } catch (error) {
+      if (authenticatedUserIdRef.current === userId) {
+        const message = errorMessage(error, 'Não foi possível atualizar seus dados financeiros.')
+        setTransactionsError(message)
+        setBankAccountSummaryError(message)
+      }
+      throw error
+    } finally {
+      if (authenticatedUserIdRef.current === userId) setTransactionsLoading(false)
+    }
+  }, [])
+
   const updateUser = useCallback(
     (data: Partial<UserProfile>) => setUser((prev) => (prev ? { ...prev, ...data } : prev)),
     [],
@@ -276,6 +346,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       favorecidosError,
       view,
       transactions,
+      bankAccountSummary,
+      bankAccountSummaryError,
       futures: seed.futures,
       cards: seed.cards,
       installments: seed.installments,
@@ -285,6 +357,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       transactionsError,
       setView,
       refreshFavorecidos,
+      refreshFinancialData,
       signOut,
       updateUser,
       addTransaction,
@@ -299,6 +372,8 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       favorecidosError,
       view,
       transactions,
+      bankAccountSummary,
+      bankAccountSummaryError,
       seed,
       authReady,
       authError,
@@ -306,6 +381,7 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
       transactionsError,
       signOut,
       refreshFavorecidos,
+      refreshFinancialData,
       updateUser,
       addTransaction,
       updateTransaction,

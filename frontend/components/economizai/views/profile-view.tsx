@@ -6,6 +6,7 @@ import { useFinance } from '@/lib/finance/store'
 import type { UserProfile } from '@/types/finance'
 import { Button } from '@/components/ui/button'
 import { Field, PageHeader, Panel, PanelHeader, SelectInput, TextInput, Toggle } from '../primitives'
+import { PluggyConnectionsCard } from '../pluggy-connections-card'
 
 const PREFERENCES: { key: 'notifications' | 'weeklySummary' | 'aiAutoCategorize'; title: string; text: string }[] = [
   { key: 'notifications', title: 'Alertas de vencimento', text: 'Avisar 3 dias antes do vencimento das faturas.' },
@@ -152,6 +153,8 @@ export function ProfileView() {
           ))}
         </ul>
       </Panel>
+
+      <PluggyConnectionsCard />
     </form>
   )
 }

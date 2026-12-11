@@ -116,3 +116,30 @@ export interface BankAccountSummary {
 export interface BankAccount {
   saldo_inicial: number | null
 }
+
+export interface PluggyConnectTokenResponse {
+  accessToken: string
+}
+
+export interface PluggyItem {
+  id: number
+  pluggy_item_id: string
+  connector_name: string | null
+  status: string | null
+  last_sync_at: string | null
+  created_at: string
+}
+
+export interface PluggySyncResult {
+  item_id: string
+  accounts_imported: number
+  accounts_updated: number
+  transactions_imported: number
+  transactions_updated: number
+}
+
+export interface PluggyWebhookPayload {
+  event: string
+  itemId: string
+  [key: string]: unknown
+}

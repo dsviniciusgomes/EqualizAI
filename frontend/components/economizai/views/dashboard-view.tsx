@@ -1,12 +1,10 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowDownCircle, ArrowRight, ArrowUpCircle, PiggyBank, Plus } from 'lucide-react'
 import { useFinance } from '@/lib/finance/store'
 import { expensesByCategory, lastMonthsComparison } from '@/lib/finance/selectors'
 import { longMonth, monthKey, parseISODate, toISODate } from '@/lib/finance/format'
-import { loadBankAccountSummary } from '@/services/finance-data'
-import type { BankAccountSummary } from '@/types/finance'
 import { Button } from '@/components/ui/button'
 import { Field, PageHeader, Panel, PanelHeader, Segmented, TextInput } from '../primitives'
 import { StatCard, TransactionRow } from '../shared'
@@ -28,38 +26,20 @@ function getMonthRange(month: string) {
 }
 
 export function DashboardView() {
-  const { user, setView, today, transactions, transactionsLoading, transactionsError } = useFinance()
-  const [data, setData] = useState<BankAccountSummary>({ openingBalance: 0, accountCount: 0 })
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState('')
+  const {
+    user,
+    setView,
+    today,
+    transactions,
+    transactionsLoading,
+    transactionsError,
+    bankAccountSummary: data,
+    bankAccountSummaryError,
+  } = useFinance()
   const [periodMode, setPeriodMode] = useState<PeriodMode>('month')
   const [selectedMonth, setSelectedMonth] = useState(() => monthKey(today))
   const [startDate, setStartDate] = useState(() => `${monthKey(today)}-01`)
   const [endDate, setEndDate] = useState(() => toISODate(today))
-  useEffect(() => {
-    let active = true
-
-    async function loadDashboard() {
-      setLoading(true)
-      setLoadError('')
-
-      try {
-        const summary = await loadBankAccountSummary()
-        if (active) setData(summary)
-      } catch (error) {
-        console.error('Falha ao carregar os dados do Dashboard:', error)
-        if (active) setLoadError('Não foi possível carregar seus dados financeiros. Tente novamente mais tarde.')
-      } finally {
-        if (active) setLoading(false)
-      }
-    }
-
-    void loadDashboard()
-    return () => {
-      active = false
-    }
-  }, [])
-
   const selectedRange = useMemo(() => {
     if (periodMode === 'month') {
       const monthRange = getMonthRange(selectedMonth)
@@ -110,7 +90,7 @@ export function DashboardView() {
   )
   const recent = filteredTransactions.slice(0, 6)
   const firstName = user?.name.split(' ')[0] ?? ''
-  const dashboardError = loadError || transactionsError || selectedRange.error
+  const dashboardError = bankAccountSummaryError || transactionsError || selectedRange.error
 
   return (
     <div className="flex flex-col gap-8">
@@ -175,7 +155,7 @@ export function DashboardView() {
         )}
       </Panel>
 
-      {loading || transactionsLoading ? (
+      {transactionsLoading ? (
         <Panel>
           <p role="status" className="p-8 text-center text-sm text-muted-foreground">
             Carregando seus dados financeiros…

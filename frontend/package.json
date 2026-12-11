@@ -16,6 +16,8 @@
     "clsx": "^2.1.1",
     "lucide-react": "^1.16.0",
     "next": "16.4.3",
+    "pluggy-js": "^0.19.3",
+    "react-pluggy-connect": "^2.12.0",
     "react": "^19",
     "react-dom": "^19",
     "recharts": "^3.10.1",
